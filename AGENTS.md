@@ -22,16 +22,20 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: grounded answer generation complete (Phase 1d)
+## 2. Current phase: code understanding and safe editing foundation (Phase 2)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
-and a version-aware knowledge/research system (`src/mcai/knowledge/`): real source
-connectors, SQLite FTS5 storage, schema-v2 embeddings, hybrid vector ranking, cited
-search, provenance, version/loader filters, and cited `mcai research` answers. Phase 1d
-adds `src/mcai/llm/`: a replaceable chat-completion provider interface, an
-OpenAI-compatible provider, environment-only credentials, retrieval-first prompt
-construction, citation/URL validation, and extractive fallback. `mcai ask` uses the LLM
-when configured and otherwise returns the deterministic extractive answer.
+a version-aware knowledge/research system (`src/mcai/knowledge/`), grounded answer
+generation (`src/mcai/llm/`), and a Phase 2 code-intelligence foundation
+(`src/mcai/project/`). The code layer detects Gradle/Java projects, reads Forge/NeoForge
+versions and dependencies, parses Java structure without a compiler, indexes symbols and
+relationships, explains/search targets, and applies path-confined edits with unified
+diffs, backups, rollback, and explicit `--approve`.
+
+The Java parser is a dependency-free structural parser, not a full compiler front end
+and not tree-sitter. It masks comments/literals and extracts packages, imports, types,
+fields, methods, annotations, line numbers, and simple inheritance/import relationships.
+Tree-sitter parsing, a versioned API catalog, and a true coder agent remain planned.
 
 The default embedding provider (`local-hash`) is an offline lexical feature-hashing
 vectorizer, **not a neural semantic model**. A real neural provider can be configured
@@ -41,7 +45,8 @@ or local model has been quality-tested here.
 
 **No autonomous Minecraft capability is implemented.** There is no code generation,
 build loop, runtime, vision, or memory yet. Never describe a planned capability as if
-it already works. `mcai ask` is a grounded research assistant, not a coding agent.
+it already works. `mcai ask` is a grounded research assistant; `mcai project` and
+`mcai code` are inspection/editing tools, not an autonomous coding agent.
 
 When reporting status, always separate:
 
@@ -123,12 +128,13 @@ minecraft-ai-engineer/
 │   ├── development-plan.md   # Phased build plan, milestones, status
 │   └── installation.md       # Install, configure, and use the control plane
 ├── src/mcai/
-│   ├── cli.py                # CLI: version, config, run, knowledge, research, ask
+│   ├── cli.py                # CLI: version, config, run, knowledge, research, ask, project, code
 │   ├── config/               # Settings, TOML/env loading, validation, secrets
 │   ├── logging/              # JSON/text structured logging, context, redaction
 │   ├── execution/            # Policy enforcement and bounded command runner
 │   ├── knowledge/            # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
-│   └── llm/                  # Provider interface, OpenAI-compatible client, grounded generation
+│   ├── llm/                  # Provider interface, OpenAI-compatible client, grounded generation
+│   └── project/              # Gradle detection, Java parser/index, safe diffs/edits, code CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -172,11 +178,15 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | LLM keys come only from an environment variable named in `[llm]`; no key is stored in config, logs, or the knowledge DB | Preserves the secret policy while allowing hosted or local OpenAI-compatible endpoints. |
 | 2026-12-11 | Grounded generation retrieves first, supplies numbered passages, and validates every citation number and URL | Prevents fabricated citations and URLs; invalid output falls back to the extractive answer instead of being shown. |
 | 2026-12-11 | `mcai ask` degrades gracefully on missing keys and provider failures | Keeps the assistant usable from a phone without paid API access and avoids hard failures during outages. |
+| 2026-12-11 | Phase 2 starts with a dependency-free structural Java parser instead of adding tree-sitter immediately | Keeps the standard-library install path and CI simple; the parser is explicitly documented as navigation-grade, not a compiler front end. |
+| 2026-12-11 | Every project/code command requires an explicit `--project` root; edits require `--approve` and create a `.mcai/backups` snapshot | Prevents accidental writes outside the selected project and makes source changes reviewable and reversible from a phone. |
+| 2026-12-11 | Code explanations use the existing deterministic research pipeline and report symbol confirmation against cited passages | Reuses the version/loader-aware knowledge base and avoids inventing API documentation; the symbol check is evidence, not proof of compilation. |
 
 ## 10. Known gaps
 
-- The control-plane foundation and Phase 1b/1c/1d knowledge and research system exist
-  and are tested (test count is reported by the latest local run).
+- The control-plane foundation, Phase 1b/1c/1d knowledge/research system, and Phase 2
+  code-intelligence foundation exist and are tested (test count is reported by the
+  latest local run).
 - Official Forge/NeoForge docs have no dedicated "create a custom biome" tutorial.
   Custom-biome answers combine the wiki biome JSON schema with loader registry/datagen
   docs and must state that gap rather than imply a complete official recipe.
@@ -186,10 +196,14 @@ Append dated decisions here so future agents understand *why* things are the way
 - Grounded LLM answer synthesis exists, but it has only been tested with a fake
   transport, not a live hosted or local model. Output quality and API-name grounding
   still need live validation.
-- No formal Java symbol/API validator; grounding checks citation numbers and URLs, and
-  prompt rules restrict API names. There is no compiler or runtime check yet.
-- No automatic source discovery, code understanding, build loop, runtime, vision, memory
-  store, or autonomous model integration yet.
+- The Java parser is structural and heuristic: it does not type-check, resolve generics
+  fully, or understand every Java construct. Tree-sitter parsing and a versioned
+  Forge/NeoForge API catalog remain planned.
+- `mcai code explain --research` reports whether symbol names appear in cited passages;
+  that is evidence, not proof that an API exists or compiles. No compiler or runtime
+  check exists yet.
+- No code-generation agent, automatic source discovery, build loop, runtime, vision,
+  memory store, or autonomous model integration yet.
 - Vector search is brute-force over filtered stored embeddings; a vector index is future
   work for large corpora.
 - The knowledge database is local and gitignored; the curated catalog and provenance

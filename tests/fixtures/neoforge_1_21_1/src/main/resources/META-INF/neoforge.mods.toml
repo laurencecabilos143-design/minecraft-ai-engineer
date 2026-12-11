@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[2,)"
+license="MIT"
+
+[[mods]]
+modId="exampleneoforge"
+version="1.0.0"
+displayName="Example NeoForge Fixture"
+description='''Fixture metadata only. This is not a runnable mod.'''
+
+[[dependencies.exampleneoforge]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.exampleneoforge]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="BOTH"

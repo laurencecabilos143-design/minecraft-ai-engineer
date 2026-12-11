@@ -1,13 +1,16 @@
 # Installation and Usage
 
-> **Scope:** Phase 1d knowledge and grounded-research foundation. The control plane
-> provides configuration, structured logging, safe command execution, a version-aware
-> knowledge base with FTS5 + hybrid vector retrieval, query-aware ranking, cited
-> `mcai research`, and grounded `mcai ask`. The default vector provider is offline
-> feature hashing, not a neural semantic model. The default LLM provider is `none`, so
-> `mcai ask` returns the deterministic extractive answer without a key or paid API. It
-> does **not** write, build, or run Minecraft mods yet. Those capabilities remain
-> planned; see [`development-plan.md`](development-plan.md).
+> **Scope:** Phase 2 code-intelligence foundation. The control plane provides
+> configuration, structured logging, safe command execution, a version-aware knowledge
+> base with FTS5 + hybrid vector retrieval, cited `mcai research`, grounded `mcai ask`,
+> and project/code inspection and safe editing. `mcai project inspect/index` detects
+> Gradle/Java projects, Forge/NeoForge versions, dependencies, mod metadata, Java
+> symbols, and relationships. `mcai code explain/search/diff/apply/rollback` navigates
+> source and applies path-confined, explicitly approved edits with diffs and backups.
+> The default vector provider is offline feature hashing, not a neural semantic model;
+> the default LLM provider is `none`. The system does **not** generate Java, compile
+> mods, or run Minecraft yet. Those capabilities remain planned; see
+> [`development-plan.md`](development-plan.md).
 
 ## Requirements
 
@@ -22,9 +25,11 @@
 - A grounded LLM provider is optional; its key is read from an environment variable
   named in `[llm]`
 
-Java, Gradle, Docker, and Xvfb/Mesa are **not** required for Phases 0–1. They will be
-needed for the build and runtime phases. Automatic YouTube fetching additionally needs
-the optional `youtube-transcript-api` package.
+Java, Gradle, Docker, and Xvfb/Mesa are **not** required for the Phase 0–2 foundation.
+The project/code commands parse source and build files; they do not compile or run
+them. Java/Gradle will be needed for the build phase, and Xvfb/Mesa for the runtime
+phase. Automatic YouTube fetching additionally needs the optional
+`youtube-transcript-api` package.
 
 ## Install
 
@@ -86,6 +91,37 @@ mcai ask "How do I create a custom biome?" \
 mcai ask "How do I create a custom biome?" \
   --minecraft-version 1.21.1 --loader neoforge --extractive
 ```
+
+## Project and code quick start
+
+```bash
+# Inspect a selected project. Nothing outside --project is read or written.
+mcai project inspect --project tests/fixtures/neoforge_1_21_1
+mcai project index --project tests/fixtures/neoforge_1_21_1 --json
+
+# Search and explain structural Java symbols.
+mcai code search --project tests/fixtures/neoforge_1_21_1 biome
+mcai code search --project tests/fixtures/neoforge_1_21_1 BiomeModifier --kind type
+mcai code explain --project tests/fixtures/neoforge_1_21_1 --type ExampleBiomeModifier
+
+# Attach cited knowledge-base passages and symbol checks.
+mcai code explain --project tests/fixtures/neoforge_1_21_1 \
+  --type ExampleBiomeModifier --research
+
+# Review a change first. apply refuses to write without --approve.
+mcai code diff --project /path/to/project \
+  --file src/main/java/com/example/ExampleMod.java --content-file replacement.txt
+mcai code apply --project /path/to/project \
+  --file src/main/java/com/example/ExampleMod.java --content-file replacement.txt --approve
+
+# Restore the backup created by apply.
+mcai code rollback --project /path/to/project \
+  --backup .mcai/backups/YYYYMMDDTHHMMSSffffffZ --approve
+```
+
+`--file`, `--content-file`, and `--backup` must resolve inside `--project`; symlink
+escapes are rejected. `apply` writes atomically and stores the previous file under
+`.mcai/backups`. `--create` allows a new file. Use `--json` for machine-readable output.
 
 `bootstrap` fetches the curated catalog (34 source specs, expanded to 52 stored sources
 at the time of writing), stores 52 documents / 677 chunks with URLs and retrieval dates,
@@ -325,6 +361,7 @@ mcai ask "How do I create a custom biome?" \
   --minecraft-version 1.21.1 --loader neoforge --extractive
 ```
 
+
 To enable grounded LLM generation:
 
 ```toml
@@ -381,11 +418,18 @@ The connector never invents a transcript.
 | `mcai knowledge embed [--refresh] [--limit N] [--json]` | Build or refresh embeddings for stored chunks. |
 | `mcai research QUESTION --minecraft-version V --loader L ...` | Answer with cited, version/loader-safe passages. |
 | `mcai ask QUESTION --minecraft-version V --loader L ...` | Grounded LLM answer or extractive fallback, with citation/URL validation. |
+| `mcai project inspect --project DIR [--json]` | Detect Gradle/Java structure, Minecraft/Forge/NeoForge versions, dependencies, and mod metadata. |
+| `mcai project index --project DIR [--json]` | Build and print the Java symbol/relationship index. |
+| `mcai code search --project DIR QUERY [--kind K] [--category C] [--json]` | Search types, methods, fields, imports, and files; aliases like `biome` and `tree` are accepted. |
+| `mcai code explain --project DIR (--file F \| --type T \| --symbol S) [--research] [--json]` | Explain a file/type/symbol, optionally with cited research and symbol checks. |
+| `mcai code diff --project DIR --file F (--content TEXT \| --content-file F) [--create] [--json]` | Preview a unified diff without writing. |
+| `mcai code apply --project DIR --file F (...) --approve [--json]` | Apply an approved change atomically and create a backup. |
+| `mcai code rollback --project DIR --backup DIR --approve [--json]` | Restore or remove the file recorded in a backup. |
 
 Exit codes:
 
 - `0` — command succeeded.
-- `2` — configuration or policy error.
+- `2` — configuration, policy, project, or approval error.
 - `124` — command timed out.
 - other — the child's exit code (signals map to `128 + signal`).
 
@@ -398,7 +442,8 @@ src/mcai/
 ├── logging/          # JSON/text structured logging, context, redaction
 ├── execution/        # Policy enforcement and the bounded runner
 ├── knowledge/        # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
-└── llm/              # Provider interface, OpenAI-compatible client, grounded generation
+├── llm/              # Provider interface, OpenAI-compatible client, grounded generation
+└── project/          # Gradle detection, Java parser/index, safe edits, code CLI
 knowledge/            # Seed manifest and transcript excerpts
 data/                 # Local knowledge DB/cache (gitignored)
 tests/                # pytest suite

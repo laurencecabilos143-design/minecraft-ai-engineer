@@ -209,7 +209,7 @@ def handle_ask(args: argparse.Namespace, settings: Settings) -> int:
         print(f"error: cannot open knowledge database {db_path}: {exc}", file=sys.stderr)
         return 2
     try:
-        service = _build_service(store, settings)
+        service = build_research_service(store, settings)
         answer = service.ask(
             " ".join(args.question),
             minecraft_version=args.minecraft_version,
@@ -240,7 +240,7 @@ def handle_research(args: argparse.Namespace, settings: Settings) -> int:
         print(f"error: cannot open knowledge database {db_path}: {exc}", file=sys.stderr)
         return 2
     try:
-        service = _build_service(store, settings)
+        service = build_research_service(store, settings)
         answer = service.research(
             " ".join(args.question),
             minecraft_version=args.minecraft_version,
@@ -270,7 +270,7 @@ def handle_knowledge(args: argparse.Namespace, settings: Settings) -> int:
         print(f"error: cannot open knowledge database {db_path}: {exc}", file=sys.stderr)
         return 2
     try:
-        service = _build_service(store, settings)
+        service = build_research_service(store, settings)
         command = args.knowledge_command
         if command == "init":
             print(
@@ -304,7 +304,7 @@ def handle_knowledge(args: argparse.Namespace, settings: Settings) -> int:
         store.close()
 
 
-def _build_service(store: KnowledgeStore, settings: Settings) -> ResearchService:
+def build_research_service(store: KnowledgeStore, settings: Settings) -> ResearchService:
     knowledge = settings.knowledge
     web = WebConnector(
         allowed_domains=knowledge.allowed_domains,

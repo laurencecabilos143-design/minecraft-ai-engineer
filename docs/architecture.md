@@ -1,16 +1,18 @@
 # Architecture
 
-> **Status: partially implemented.** The Phase 0 control-plane foundation and the
-> Phase 1b/1c/1d knowledge and research foundation are implemented in `src/mcai/`:
-> real source connectors, SQLite FTS5 + hybrid vector retrieval, replaceable embedding
-> providers, query-aware ranking, cited answers, provenance, version filters, and
-> grounded LLM answer generation behind a replaceable provider interface. The default
-> vector provider is offline lexical feature hashing, not a neural semantic model. The
-> default LLM provider is `none`, so `mcai ask` returns the deterministic extractive
-> answer unless an OpenAI-compatible provider and environment key are configured. The
-> autonomous components below — code intelligence, builds, runtime, vision, memory, and
-> interfaces — remain planned. See [`development-plan.md`](development-plan.md) for the
-> build order and live status.
+> **Status: partially implemented.** The Phase 0 control-plane foundation, the
+> Phase 1b/1c/1d knowledge and research foundation, and the Phase 2 code-intelligence
+> foundation are implemented in `src/mcai/`: real source connectors, SQLite FTS5 +
+> hybrid vector retrieval, replaceable embedding providers, query-aware ranking, cited
+> answers, provenance, version filters, grounded LLM answer generation, Gradle/Java
+> project detection, structural Java parsing/indexing, and path-confined approved edits.
+> The default vector provider is offline lexical feature hashing, not a neural semantic
+> model. The default LLM provider is `none`, so `mcai ask` returns the deterministic
+> extractive answer unless an OpenAI-compatible provider and environment key are
+> configured. The Java parser is navigation-grade, not tree-sitter or a compiler front
+> end. The remaining autonomous components below — tree-sitter/API catalog, coder
+> agent, builds, runtime, vision, memory, and interfaces — remain planned. See
+> [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
 
@@ -161,6 +163,44 @@ unknown URLs, empty answers, and provider failures fall back to the extractive a
 with a visible grounding note. Retrieved code is treated as data and is never executed.
 The generated answer is not a substitute for compilation or runtime verification.
 
+#### 4.1.3 Implemented code-intelligence foundation (Phase 2)
+
+| Module | Responsibility |
+|---|---|
+| `mcai.project.models` | Project, Gradle, dependency, mod-metadata, Java symbol, relationship, and explanation records. |
+| `mcai.project.detection` | Gradle Groovy/Kotlin detection, Minecraft/Forge/NeoForge versions, dependencies, mod metadata, source roots, and secret-redacted build output. |
+| `mcai.project.java` | Dependency-free structural Java parser: comments/literals masking, packages, imports, types, fields, methods, annotations, line numbers, and Minecraft categories. |
+| `mcai.project.index` | Symbol index, local inheritance/import relationship resolution, category-aware search, and target resolution. |
+| `mcai.project.editing` | Path-confined reads, unified diffs, atomic writes, `.mcai/backups` manifests, and rollback. |
+| `mcai.project.explain` | Markdown/JSON explanations and optional cited research with symbol-confirmation checks. |
+| `mcai.project.cli` | `mcai project inspect/index` and `mcai code explain/search/diff/apply/rollback`. |
+
+```mermaid
+flowchart LR
+    P[Selected --project root] --> D[Gradle + mod metadata detection]
+    D --> J[Java structural parse]
+    J --> I[Symbol + relationship index]
+    I --> S[code search / explain]
+    I --> R[Optional cited research]
+    S --> O[Markdown or JSON]
+    R --> O
+    O --> F[Unified diff]
+    F -->|--approve| W[Atomic write + .mcai backup]
+    W --> B[Rollback]
+```
+
+Every command requires an explicit project root. Reads resolve symlinks and reject paths
+outside that root. `code diff` never writes. `code apply` prints the diff, refuses to
+write without `--approve`, and snapshots the previous file before an atomic replacement.
+`code rollback` restores the snapshot or removes a file that was newly created. Build
+files shown in JSON are redacted for secret-looking assignments.
+
+The parser is navigation-grade, not a compiler front end: it does not type-check, fully
+resolve generics, or prove that an API exists. `code explain --research` uses the
+existing version/loader-aware knowledge base and reports whether symbol names appear in
+cited passages; that is supporting evidence, not compilation. Tree-sitter parsing, a
+versioned API catalog, and autonomous code generation remain planned.
+
 ### 4.2 Agent roles
 
 Each agent has a narrow responsibility and a scoped context window. The orchestrator
@@ -204,12 +244,20 @@ outputs, duration, and cost.
 
 #### Code intelligence
 
-- **Parsing:** tree-sitter Java for structural understanding (classes, methods,
-  registries, events).
-- **Indexing:** symbol index and dependency graph over the target mod, plus a versioned
-  catalog of Forge/NeoForge APIs (mappings, registry names, event signatures).
-- **Editing:** structured patches and unified diffs applied to a working copy, with
-  post-edit syntax checks.
+- **Parsing (implemented foundation):** a dependency-free structural Java parser
+  extracts packages, imports, types, fields, methods, annotations, line numbers, and
+  simple relationships. It masks comments and literals so braces inside strings do not
+  corrupt the index.
+- **Indexing (implemented foundation):** a symbol index over the selected project with
+  Minecraft-oriented categories for mod initialization, registration, blocks/items,
+  biomes, world generation, features, trees, biome modifiers, and events.
+- **Editing (implemented foundation):** unified diffs, explicit approval, path
+  confinement, atomic writes, backups, and rollback. Focused file changes are applied
+  only inside the selected `--project` root.
+- **Research integration (implemented foundation):** `mcai code explain --research`
+  queries the existing version/loader-aware knowledge base and cites retrieved sources.
+- **Planned:** tree-sitter Java, a versioned Forge/NeoForge API catalog, structured
+  patch application with syntax checks, and an autonomous coder agent.
 - **Guardrails:** license awareness when referencing third-party code; no blind copy of
   unlicensed sources into generated mods.
 

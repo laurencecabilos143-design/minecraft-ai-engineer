@@ -37,3 +37,7 @@ class LLMError(KnowledgeError):
 
 class GroundingError(LLMError):
     """Raised when a generated answer violates grounding rules."""
+
+
+class ProjectError(McaiError):
+    """Raised when a project cannot be inspected or safely edited."""

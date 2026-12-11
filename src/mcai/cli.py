@@ -9,7 +9,13 @@ from pathlib import Path
 
 from mcai import __version__
 from mcai.config import find_config_path, load_settings
-from mcai.errors import CommandRejected, ConfigError, ExecutionError, KnowledgeError
+from mcai.errors import (
+    CommandRejected,
+    ConfigError,
+    ExecutionError,
+    KnowledgeError,
+    ProjectError,
+)
 from mcai.execution import SafeCommandRunner
 from mcai.knowledge.cli import (
     handle_ask,
@@ -20,6 +26,12 @@ from mcai.knowledge.cli import (
     register_research_subparser,
 )
 from mcai.logging import configure_logging
+from mcai.project.cli import (
+    handle_code,
+    handle_project,
+    register_code_subparser,
+    register_project_subparser,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -84,6 +96,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_knowledge_subparser(subparsers)
     register_research_subparser(subparsers)
     register_ask_subparser(subparsers)
+    register_project_subparser(subparsers)
+    register_code_subparser(subparsers)
     return parser
 
 
@@ -157,7 +171,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.subcommand == "ask":
             configure_logging(settings)
             return handle_ask(args, settings)
-    except (ConfigError, CommandRejected, ExecutionError, KnowledgeError) as exc:
+        if args.subcommand == "project":
+            configure_logging(settings)
+            return handle_project(args, settings)
+        if args.subcommand == "code":
+            configure_logging(settings)
+            return handle_code(args, settings)
+    except (
+        ConfigError,
+        CommandRejected,
+        ExecutionError,
+        KnowledgeError,
+        ProjectError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

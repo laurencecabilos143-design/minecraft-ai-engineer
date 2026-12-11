@@ -1,15 +1,16 @@
 # Development Plan
 
-> **Status: Phase 1d grounded answer generation complete.** The control plane,
+> **Status: Phase 2 code-intelligence foundation complete.** The control plane,
 > version-aware knowledge base, replaceable embedding providers, hybrid retrieval,
-> query-aware ranking, cited `mcai research`, and grounded `mcai ask` are implemented.
-> Phase 1d adds a replaceable chat-completion provider interface, an OpenAI-compatible
-> provider, environment-only keys, retrieval-first prompt construction, citation/URL
-> validation, and extractive fallback. The default LLM provider is `none`, so basic
-> answers need no model or paid key. Live neural-provider validation, code intelligence,
-> builds, runtime, vision, memory, and autonomy remain **Planned** unless the status
-> table says otherwise. Update this table whenever a capability moves from planned to
-> scaffolded to implemented.
+> query-aware ranking, cited `mcai research`, grounded `mcai ask`, and a project/code
+> layer are implemented. Phase 2 adds Gradle/Java project detection, Forge/NeoForge
+> version and dependency reading, structural Java parsing/indexing, symbol explanation
+> with optional cited research, and path-confined edits with diffs, approval, backups,
+> and rollback. The parser is navigation-grade, not tree-sitter or a compiler front end.
+> The default LLM provider is `none`, so basic answers need no model or paid key.
+> Tree-sitter/API-catalog/coder-agent work, builds, runtime, vision, memory, and
+> autonomy remain **Planned** unless the status table says otherwise. Update this table
+> whenever a capability moves from planned to scaffolded to implemented.
 
 ## 1. Objective
 
@@ -38,7 +39,7 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `233 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `268 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
@@ -53,8 +54,12 @@ The system is operated primarily from a mobile phone.
 | Research | Neural semantic provider quality validation | Planned | Interface exists; no live neural provider exercised |
 | Research | Live LLM quality validation against a hosted model | Planned | Fake transport covers protocol and grounding rules; no live provider exercised |
 | Code | Text-level Java source retrieval from official loaders | Implemented | 20 GitHub source files in the seed corpus |
-| Code | Structural Java code indexing | Planned | — |
-| Code | Structural editing and patch application | Planned | — |
+| Code | Gradle/Java project detection, versions, dependencies, mod metadata | Implemented | `src/mcai/project/detection.py`, `tests/test_project_detection.py` |
+| Code | Structural Java parsing and symbol/relationship indexing | Implemented | `src/mcai/project/java.py`, `index.py`, `tests/test_project_java.py`, `tests/test_project_index.py` |
+| Code | Code search/explain with optional cited research | Implemented | `src/mcai/project/explain.py`, `cli.py`, `tests/test_project_cli.py` |
+| Code | Path-confined diffs, approved writes, backups, rollback | Implemented | `src/mcai/project/editing.py`, `tests/test_project_editing.py` |
+| Code | Tree-sitter parsing and versioned Forge/NeoForge API catalog | Planned | — |
+| Code | Autonomous coder agent and post-edit syntax validation | Planned | — |
 | Build | Gradle build with structured diagnostics | Planned | — |
 | Build | Automated fix loop | Planned | — |
 | Runtime | Dedicated server worldgen harness | Planned | — |
@@ -102,7 +107,7 @@ Acceptance criteria:
   controls are covered by tests.
 - No secrets are stored in configuration or emitted in logs.
 
-Status: **Complete** (233 local tests pass; GitHub Actions CI is green on Python 3.12
+Status: **Complete** (268 local tests pass; GitHub Actions CI is green on Python 3.12
 and 3.13).
 
 ### Phase 1/1b — Knowledge ingestion, hybrid retrieval, and cited research (complete)
@@ -154,7 +159,7 @@ Acceptance criteria:
   work with no key; remote embeddings are optional.
 
 Evidence:
-- 233 tests pass locally (`python -m pytest -q`).
+- 268 tests pass locally (`python -m pytest -q`).
 - Real corpus: 52 stored sources → 52 documents → 677 chunks; 677 `local-hash` vectors
   in the local schema-v2 database.
 - Real research checks: 1.21.1 NeoForge and 1.20.1 Forge queries returned loader-correct
@@ -271,24 +276,51 @@ Acceptance criteria:
   `none`; FTS and offline embeddings remain key-free.
 
 Status: **Phase 1d complete. Live model quality validation, formal API-symbol
-validation, code intelligence, builds, runtime, vision, memory, and autonomy remain
-planned.**
+validation, the remaining Phase 2 work (tree-sitter/API catalog/coder agent), builds,
+runtime, vision, memory, and autonomy remain planned.**
 
 ### Phase 2 — Code understanding and safe editing
 
 **Goal:** read and modify Java mod code with structural awareness.
 
-Deliverables:
-- tree-sitter Java parsing and symbol indexing.
-- Versioned Forge/NeoForge API catalog.
-- Repository cloning and indexing for reference mods.
-- Structured patch/diff application with syntax validation.
+Status: **In progress — foundation implemented.** The repository now detects
+Gradle/Java projects, reads Forge/NeoForge versions and dependencies, parses Java
+structure, indexes symbols/relationships, explains/search targets, and applies
+path-confined edits with unified diffs, explicit approval, backups, and rollback. The
+parser is dependency-free and navigation-grade, not tree-sitter or a compiler front end.
+No autonomous coder agent, API catalog, or compile validation exists yet.
+
+Implemented foundation:
+- Gradle Groovy/Kotlin project detection, source roots, dependencies, and mod metadata.
+- Minecraft, Forge, and NeoForge version detection with warnings for missing values.
+- Structural Java parsing for packages, imports, types, fields, methods, annotations,
+  line numbers, comments/literals masking, and simple inheritance/import relationships.
+- Symbol index with Minecraft categories (mod init, registration, blocks/items, biomes,
+  worldgen, features, trees, biome modifiers, events) and category-aware search.
+- `mcai project inspect/index` and `mcai code explain/search/diff/apply/rollback`.
+- `mcai code explain --research` with cited, version/loader-aware knowledge and
+  symbol-confirmation checks.
+- Safe editing: project-root confinement, symlink escape rejection, unified diffs,
+  atomic writes, `.mcai/backups` manifests, and rollback.
+- Fixtures for Forge 1.20.1 and NeoForge 1.21.1, including mod metadata and worldgen
+  classes. The fixtures are metadata/source samples, not runnable mods.
+- Tests cover parsing, versions, dependencies, indexing, search, diffs, approval,
+  backups, rollback, path confinement, CLI JSON, and cited research.
+
+Remaining:
+- Tree-sitter Java parsing and richer type/generic resolution.
+- Versioned Forge/NeoForge API catalog and reference-mod cloning/indexing.
+- Structured patch application with syntax validation.
 - A coder agent that can make scoped changes to a sample project.
+- License metadata for referenced sources.
 
 Acceptance criteria:
-- The system can locate a registry/event/feature in a sample mod and explain it.
-- Applied edits parse cleanly and are reviewable as diffs.
-- License metadata is recorded for referenced sources.
+- Locate a registry/event/feature in a sample mod and explain it. **Implemented for
+  structural symbols and categories; API-semantic validation remains.**
+- Applied edits parse cleanly and are reviewable as diffs. **Partially implemented:**
+  diffs, approval, backups, and rollback are implemented; post-edit syntax validation
+  and a compiler are not.
+- License metadata is recorded for referenced sources. **Not implemented.**
 
 Risks: API version mismatch, large repos. Mitigation: pinned catalogs, scoped context.
 

@@ -4,16 +4,15 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: Phase 1d grounded answer generation complete.**
+> **Status: Phase 2 code-intelligence foundation complete.**
 > The system has a version-aware knowledge base with FTS5 plus hybrid vector retrieval,
-> replaceable embedding providers, query-aware ranking, and two answer paths:
-> deterministic extractive `mcai research` and grounded `mcai ask`. `mcai ask` retrieves
-> first, sends numbered passages to an optional OpenAI-compatible LLM, validates
-> citations and URLs, and falls back to the extractive answer when no provider or key is
-> configured. The default offline vector provider is feature hashing, not a neural
-> semantic model. **No autonomous Minecraft capability is implemented yet** — code
-> generation, building, world launching, vision, and memory remain planned. See
-> [`docs/development-plan.md`](docs/development-plan.md).
+> deterministic `mcai research`, grounded `mcai ask`, and a Phase 2 project/code layer.
+> `mcai project inspect/index` detects Gradle/Java projects, Forge/NeoForge versions,
+> dependencies, mod metadata, Java symbols, and source relationships. `mcai code
+> explain/search/diff/apply/rollback` navigates source and applies path-confined,
+> operator-approved edits with unified diffs and backups. **No autonomous Minecraft
+> capability is implemented yet** — code generation, building, world launching, vision,
+> and memory remain planned. See [`docs/development-plan.md`](docs/development-plan.md).
 
 ---
 
@@ -33,7 +32,8 @@ not committed to this repository.
 Implemented and tested:
 
 - Python package `mcai` with a CLI (`mcai version`, `mcai config ...`, `mcai run ...`,
-  `mcai knowledge ...`, `mcai research ...`, `mcai ask ...`).
+  `mcai knowledge ...`, `mcai research ...`, `mcai ask ...`, `mcai project ...`,
+  `mcai code ...`).
 - Configuration from defaults, TOML, and `MCAI_*` environment variables.
 - Structured JSON/text logging with context binding and secret redaction.
 - Deny-by-default command runner: allowlist, no shell, timeouts, bounded output,
@@ -52,19 +52,32 @@ Implemented and tested:
   answer on provider failure, missing credentials, or insufficient evidence.
 - LLM configuration is optional and environment-only: provider `none` by default, with
   keys read from a named environment variable and never stored or logged.
+- `mcai project inspect` detects Gradle projects (Groovy and Kotlin DSL), Minecraft and
+  Forge/NeoForge versions, dependencies, mod metadata, Java source roots, and warnings.
+- `mcai project index` and `mcai code search` index packages, imports, classes, records,
+  interfaces, enums, methods, fields, annotations, line numbers, and inheritance/import
+  relationships. Minecraft-oriented categories cover mod initialization, registration,
+  blocks/items, biomes, world generation, features, trees, biome modifiers, and events.
+- `mcai code explain` explains a file, type, method, or field; `--research` attaches
+  cited, version/loader-aware knowledge-base passages and reports which symbol names
+  were actually seen in those citations.
+- `mcai code diff/apply/rollback` are confined to an explicit `--project` root. `apply`
+  shows a unified diff, requires `--approve`, writes atomically, and stores a backup
+  under `.mcai/backups`; rollback restores or removes the changed file.
 - Query-aware ranking for research questions: authority, intent/title match,
   answerability, required-concept coverage, and boilerplate/code penalties.
 - Real source connectors for documentation pages, GitHub source, YouTube transcripts,
   and local files, with domain allowlists, caching, rate limits, and bounded downloads.
 - A real seed corpus of 52 sources → 52 documents → 677 chunks (retrieved 2026-12-11).
 - 677 offline local-hash vectors built locally (schema v2; the database is gitignored).
-- 233 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- 268 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
 **Not implemented yet:** live validation of a neural embedding provider, automatic
-source discovery, Java code understanding and editing, Gradle builds, Minecraft world
-launching, screenshots and vision analysis, autonomous iteration, memory, and the
-mobile interface. The grounded `mcai ask` path is implemented, but it is a research
-assistant, not an autonomous coding agent.
+source discovery, tree-sitter parsing and a versioned Forge/NeoForge API catalog, an
+autonomous code-generation agent, Gradle builds, Minecraft world launching, screenshots
+and vision analysis, autonomous iteration, memory, and the mobile interface. The
+`mcai code` commands are operator-driven inspection/editing tools; they do not generate
+or execute Java.
 
 ## Quick start
 
@@ -85,6 +98,20 @@ mcai ask "How do I create a custom biome?" \
 # Force the deterministic extractive path:
 mcai ask "How do I create a custom biome?" \
   --minecraft-version 1.21.1 --loader neoforge --extractive
+
+# Inspect and navigate a selected project. All file operations stay inside --project.
+mcai project inspect --project tests/fixtures/neoforge_1_21_1
+mcai project index --project tests/fixtures/neoforge_1_21_1
+mcai code search --project tests/fixtures/neoforge_1_21_1 biome
+mcai code explain --project tests/fixtures/neoforge_1_21_1 --type ExampleBiomeModifier
+mcai code explain --project tests/fixtures/neoforge_1_21_1 \
+  --type ExampleBiomeModifier --research
+
+# Review a change, then apply it only with explicit approval.
+mcai code diff --project /path/to/project \
+  --file src/main/java/com/example/ExampleMod.java --content-file replacement.txt
+mcai code apply --project /path/to/project \
+  --file src/main/java/com/example/ExampleMod.java --content-file replacement.txt --approve
 ```
 
 `mcai ask` uses the configured LLM when `[llm].provider = "openai"` and the key is in
@@ -191,8 +218,10 @@ Key planned components:
 - **Research and knowledge base** — ingests docs, GitHub, and video transcripts into a
   searchable, cited knowledge base, with optional grounded LLM answers and a
   deterministic extractive fallback.
-- **Code intelligence** — indexes Java/Forge/NeoForge APIs and existing mods; applies
-  patches with structural awareness.
+- **Code intelligence** — indexes Java/Forge/NeoForge structure and relationships,
+  explains symbols with optional cited research, and applies path-confined,
+  operator-approved edits with diffs and backups. A versioned API catalog and autonomous
+  coder agent remain planned.
 - **Build and runtime tools** — compile with Gradle and launch headless Minecraft
   (Xvfb + software rendering) inside containers.
 - **Vision analysis** — captures screenshots and compares rendered terrain against
@@ -222,7 +251,8 @@ minecraft-ai-engineer/
 │   ├── logging/              # Structured logging and redaction
 │   ├── execution/            # Policy and safe command runner
 │   ├── knowledge/            # Version-aware research and FTS5 storage
-│   └── llm/                  # Provider interface, OpenAI-compatible client, grounded answers
+│   ├── llm/                  # Provider interface, OpenAI-compatible client, grounded answers
+│   └── project/              # Gradle detection, Java parser/index, safe edits, code CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -249,7 +279,7 @@ minecraft-ai-engineer/
 | 1b | Hybrid retrieval and cited research assistant | Complete (offline vectors; optional neural provider) |
 | 1c | Research-quality hardening | Complete |
 | 1d | Grounded answer generation (`mcai ask`) | Complete (optional LLM; extractive fallback) |
-| 2 | Code understanding and safe editing | Planned |
+| 2 | Code understanding and safe editing | In progress (inspection, indexing, safe edit foundation) |
 | 3 | Build and compile loop (Forge/NeoForge) | Planned |
 | 4 | Headless Minecraft runtime and screenshots | Planned |
 | 5 | Vision analysis and terrain diagnosis | Planned |

@@ -43,3 +43,6 @@ dist/
 
 # Local configuration (keep config/mcai.example.toml tracked)
 config/mcai.toml
+
+# Local project edit backups
+.mcai/
