@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="color-scheme" content="dark light">
+  <title>Minecraft AI Engineer</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="login-screen" class="screen login-screen">
+    <main class="login-card" aria-labelledby="login-title">
+      <div class="brand-mark" aria-hidden="true">M</div>
+      <p class="eyebrow">Local control plane</p>
+      <h1 id="login-title">Minecraft AI Engineer</h1>
+      <p class="muted">Sign in with the token configured on the server. The token is never stored in this page.</p>
+      <form id="login-form" class="stack" autocomplete="off">
+        <label for="login-token">Access token</label>
+        <input id="login-token" name="token" type="password" autocomplete="current-password" required minlength="16" placeholder="Paste your mobile token">
+        <button class="primary" type="submit">Unlock dashboard</button>
+      </form>
+      <p id="login-error" class="error-text" role="alert" aria-live="polite"></p>
+      <p class="fine-print">Loopback by default. LAN access must be explicitly enabled and is still authenticated.</p>
+    </main>
+  </div>
+
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="topbar-copy">
+        <p class="eyebrow">Minecraft AI Engineer</p>
+        <h1 id="project-name">Project</h1>
+        <p id="project-meta" class="muted small"></p>
+      </div>
+      <div class="topbar-actions">
+        <button id="refresh-all" class="ghost" type="button">Refresh</button>
+        <button id="logout" class="ghost danger" type="button">Lock</button>
+      </div>
+    </header>
+
+    <main id="main" class="main">
+      <section id="view-dashboard" class="view" aria-labelledby="dashboard-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Overview</p>
+            <h2 id="dashboard-title">Dashboard</h2>
+          </div>
+          <span id="connection-pill" class="pill" aria-live="polite">checking</span>
+        </div>
+
+        <div class="card-grid">
+          <article class="card" id="project-card">
+            <h3>Project</h3>
+            <div class="kv" id="project-kv"></div>
+          </article>
+          <article class="card" id="repo-card">
+            <h3>Repository</h3>
+            <div class="kv" id="repo-kv"></div>
+          </article>
+          <article class="card" id="task-card">
+            <h3>AI task</h3>
+            <div class="kv" id="task-kv"></div>
+          </article>
+          <article class="card" id="build-card">
+            <h3>Build</h3>
+            <div class="kv" id="build-kv"></div>
+            <div id="build-diagnostics" class="mini-list"></div>
+          </article>
+          <article class="card" id="runtime-card">
+            <h3>Runtime</h3>
+            <div class="kv" id="runtime-kv"></div>
+            <div id="runtime-evidence" class="mini-list"></div>
+          </article>
+          <article class="card" id="tests-card">
+            <h3>Tests</h3>
+            <div class="kv" id="tests-kv"></div>
+          </article>
+        </div>
+
+        <article class="card wide">
+          <div class="card-heading">
+            <h3>Latest AI run</h3>
+            <span id="latest-run-status" class="pill" aria-live="polite">not run</span>
+          </div>
+          <div id="latest-run" class="kv"></div>
+        </article>
+
+        <article class="card wide">
+          <h3>Recent operations</h3>
+          <div id="recent-operations" class="mini-list"></div>
+        </article>
+
+        <article class="card wide" id="errors-card">
+          <h3>Errors and warnings</h3>
+          <div id="dashboard-errors" class="mini-list"></div>
+        </article>
+
+        <article class="card wide">
+          <h3>Current limitations</h3>
+          <div id="limitations" class="mini-list"></div>
+        </article>
+      </section>
+
+      <section id="view-tasks" class="view hidden" aria-labelledby="tasks-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Work queue</p>
+            <h2 id="tasks-title">Submit a task</h2>
+          </div>
+        </div>
+        <form id="task-form" class="card stack">
+          <label for="task-kind">Task type</label>
+          <select id="task-kind" name="kind">
+            <option value="improve">Improve terrain or code</option>
+            <option value="inspect">Inspect existing mod</option>
+            <option value="build">Run Gradle build</option>
+          </select>
+          <label for="task-goal">Goal</label>
+          <textarea id="task-goal" name="goal" rows="4" maxlength="2000" placeholder="Example: Add a custom forest biome with denser spruce and birch trees."></textarea>
+          <label id="build-approval-row" class="check-row hidden">
+            <input id="task-approve" name="approve" type="checkbox">
+            <span>I explicitly approve running the allowlisted Gradle build task.</span>
+          </label>
+          <p id="task-hint" class="fine-print">Improve tasks stop at a reviewed proposal. Source is never changed until you approve that proposal.</p>
+          <button class="primary" type="submit">Queue task</button>
+          <p id="task-message" class="fine-print" role="status" aria-live="polite"></p>
+        </form>
+
+        <div class="section-heading compact">
+          <h3>Task monitor</h3>
+          <span id="task-counts" class="muted small"></span>
+        </div>
+        <div id="task-list" class="stack"></div>
+      </section>
+
+      <section id="view-review" class="view hidden" aria-labelledby="review-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Explicit approval</p>
+            <h2 id="review-title">Proposal review</h2>
+          </div>
+          <span class="pill">no auto-approve</span>
+        </div>
+        <div id="proposal-list" class="stack"></div>
+        <article id="proposal-detail" class="card wide hidden"></article>
+      </section>
+
+      <section id="view-screenshots" class="view hidden" aria-labelledby="screenshots-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Runtime evidence</p>
+            <h2 id="screenshots-title">Screenshots</h2>
+          </div>
+          <span id="screenshot-count" class="pill">0 captured</span>
+        </div>
+        <p class="fine-print">Only validated PNG/JPEG files from runtime evidence are shown. No example images are substituted.</p>
+        <div id="screenshot-grid" class="screenshot-grid"></div>
+      </section>
+
+      <section id="view-experiments" class="view hidden" aria-labelledby="experiments-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Persistent memory</p>
+            <h2 id="experiments-title">Experiment history</h2>
+          </div>
+        </div>
+        <div id="experiment-list" class="stack"></div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Sections">
+      <button class="nav-button active" type="button" data-view="dashboard">
+        <span class="nav-icon" aria-hidden="true">◈</span><span>Home</span>
+      </button>
+      <button class="nav-button" type="button" data-view="tasks">
+        <span class="nav-icon" aria-hidden="true">＋</span><span>Tasks</span>
+      </button>
+      <button class="nav-button" type="button" data-view="review">
+        <span class="nav-icon" aria-hidden="true">◇</span><span>Review</span>
+      </button>
+      <button class="nav-button" type="button" data-view="screenshots">
+        <span class="nav-icon" aria-hidden="true">▣</span><span>Shots</span>
+      </button>
+      <button class="nav-button" type="button" data-view="experiments">
+        <span class="nav-icon" aria-hidden="true">≡</span><span>History</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" data-close-modal="true"></div>
+    <div class="modal-panel">
+      <div class="modal-heading">
+        <h2 id="modal-title">Details</h2>
+        <button id="modal-close" class="ghost" type="button" aria-label="Close">Close</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

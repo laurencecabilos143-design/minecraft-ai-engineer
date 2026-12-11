@@ -73,3 +73,7 @@ class ImprovementError(McaiError):
 
 class ImprovementUnavailable(ImprovementError):
     """Raised when a required improvement dependency is unavailable."""
+
+
+class MobileError(McaiError):
+    """Raised when the mobile control server cannot start or serve a request."""

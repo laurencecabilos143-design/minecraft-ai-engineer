@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import math
 import re
 from dataclasses import dataclass, field
@@ -716,6 +717,130 @@ class ImprovementSettings:
 
 
 @dataclass(frozen=True)
+class MobileSettings:
+    """Security and lifecycle settings for the local mobile control server."""
+
+    host: str = "127.0.0.1"
+    port: int = 8765
+    allow_lan: bool = False
+    allowed_origins: tuple[str, ...] = ()
+    auth_token_env: str = "MCAI_MOBILE_TOKEN"
+    session_ttl_seconds: int = 3600
+    secure_cookie: bool = False
+    request_body_limit: int = 65_536
+    rate_limit_per_minute: int = 120
+    login_rate_limit_per_minute: int = 10
+    max_queued_tasks: int = 20
+    task_history_limit: int = 50
+    task_timeout_seconds: float = 1800.0
+    project_root: Path = Path(".")
+    state_root: Path = Path(".mcai/mobile")
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.allow_lan, bool):
+            raise ConfigError("mobile.allow_lan must be a boolean")
+        if not isinstance(self.secure_cookie, bool):
+            raise ConfigError("mobile.secure_cookie must be a boolean")
+
+        host = str(self.host).strip()
+        if not host or any(char.isspace() or ord(char) < 32 for char in host):
+            raise ConfigError("mobile.host must be a non-empty IP address")
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError as exc:
+            raise ConfigError("mobile.host must be a valid IP address") from exc
+        if not self.allow_lan and not address.is_loopback:
+            raise ConfigError(
+                "mobile.host must be loopback unless mobile.allow_lan is true"
+            )
+        if self.allow_lan and address.is_unspecified and not self.allowed_origins:
+            raise ConfigError(
+                "mobile.allowed_origins is required when binding a wildcard LAN address"
+            )
+        object.__setattr__(self, "host", host)
+
+        port = _positive_int(self.port, "mobile.port")
+        if port > 65_535:
+            raise ConfigError("mobile.port must not exceed 65535")
+        object.__setattr__(self, "port", port)
+
+        token_env = str(self.auth_token_env).strip()
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", token_env):
+            raise ConfigError(
+                "mobile.auth_token_env must be an environment variable name"
+            )
+        object.__setattr__(self, "auth_token_env", token_env)
+
+        origins = _clean_tuple(self.allowed_origins, "mobile.allowed_origins")
+        normalized_origins: list[str] = []
+        for origin in origins:
+            parsed = urlparse(origin)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.netloc
+                or parsed.path not in {"", "/"}
+                or parsed.query
+                or parsed.fragment
+                or parsed.username
+                or parsed.password
+            ):
+                raise ConfigError(
+                    "mobile.allowed_origins entries must be http(s) origins without "
+                    "paths, credentials, queries, or fragments"
+                )
+            normalized = f"{parsed.scheme}://{parsed.netloc}".lower()
+            if normalized not in normalized_origins:
+                normalized_origins.append(normalized)
+        object.__setattr__(self, "allowed_origins", tuple(normalized_origins))
+
+        for field_name in (
+            "session_ttl_seconds",
+            "request_body_limit",
+            "rate_limit_per_minute",
+            "login_rate_limit_per_minute",
+            "max_queued_tasks",
+            "task_history_limit",
+        ):
+            object.__setattr__(
+                self,
+                field_name,
+                _positive_int(getattr(self, field_name), f"mobile.{field_name}"),
+            )
+        object.__setattr__(
+            self,
+            "task_timeout_seconds",
+            _positive_number(
+                self.task_timeout_seconds, "mobile.task_timeout_seconds"
+            ),
+        )
+        object.__setattr__(
+            self, "project_root", _as_path(self.project_root, "mobile.project_root")
+        )
+        object.__setattr__(
+            self, "state_root", _as_path(self.state_root, "mobile.state_root")
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "host": self.host,
+            "port": self.port,
+            "allow_lan": self.allow_lan,
+            "allowed_origins": list(self.allowed_origins),
+            "auth_token_env": self.auth_token_env,
+            "session_ttl_seconds": self.session_ttl_seconds,
+            "secure_cookie": self.secure_cookie,
+            "request_body_limit": self.request_body_limit,
+            "rate_limit_per_minute": self.rate_limit_per_minute,
+            "login_rate_limit_per_minute": self.login_rate_limit_per_minute,
+            "max_queued_tasks": self.max_queued_tasks,
+            "task_history_limit": self.task_history_limit,
+            "task_timeout_seconds": float(self.task_timeout_seconds),
+            "project_root": str(self.project_root),
+            "state_root": str(self.state_root),
+        }
+
+
+@dataclass(frozen=True)
 class Settings:
     """Resolved application settings."""
 
@@ -729,6 +854,7 @@ class Settings:
     vision: VisionSettings = field(default_factory=VisionSettings)
     runtime: RuntimeSettings = field(default_factory=RuntimeSettings)
     improve: ImprovementSettings = field(default_factory=ImprovementSettings)
+    mobile: MobileSettings = field(default_factory=MobileSettings)
 
     def __post_init__(self) -> None:
         environment = str(self.environment).lower()
@@ -766,6 +892,8 @@ class Settings:
             raise ConfigError("runtime must be a RuntimeSettings instance")
         if not isinstance(self.improve, ImprovementSettings):
             raise ConfigError("improve must be an ImprovementSettings instance")
+        if not isinstance(self.mobile, MobileSettings):
+            raise ConfigError("mobile must be a MobileSettings instance")
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable representation of the settings."""
@@ -791,4 +919,5 @@ class Settings:
             "vision": self.vision.to_dict(),
             "runtime": self.runtime.to_dict(),
             "improve": self.improve.to_dict(),
+            "mobile": self.mobile.to_dict(),
         }

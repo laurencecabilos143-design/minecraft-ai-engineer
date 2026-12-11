@@ -7,12 +7,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from mcai.config.secrets import REDACTED, is_secret_name
+from mcai.config.secrets import REDACTED, SECRET_NAME_HINTS, is_secret_name
 from mcai.knowledge.models import Loader
 
+_SECRET_HINTS = "|".join(re.escape(hint) for hint in SECRET_NAME_HINTS)
+_SECRET_KEY = (
+    rf"(?=(?:[A-Za-z_][\w.-]*)?(?:{_SECRET_HINTS})[\w.-]*)[A-Za-z_][\w.-]*"
+)
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?P<prefix>(?P<key>[A-Za-z_][\w.-]*)\s*[=:]\s*)"
-    r"(?:(?P<quote>['\"])(?P<quoted>[^'\"]*)(?P=quote)|(?P<bare>[^'\"\s]+))"
+    rf"(?P<prefix>(?P<key>{_SECRET_KEY})\s*[=:]\s*)"
+    r"(?:(?P<quote>['\"])(?P<quoted>[^'\"]*)(?P=quote)|(?P<bare>[^'\"\r\n]+))",
+    re.IGNORECASE,
 )
 
 

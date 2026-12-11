@@ -21,7 +21,7 @@ mcai = "mcai.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-mcai = ["py.typed"]
+mcai = ["py.typed", "mobile/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
