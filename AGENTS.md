@@ -22,12 +22,14 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: knowledge and cited research foundation complete (Phase 1b)
+## 2. Current phase: research-quality hardening complete (Phase 1c)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
 and a version-aware knowledge/research system (`src/mcai/knowledge/`): real source
 connectors, SQLite FTS5 storage, schema-v2 embeddings, hybrid vector ranking, cited
 search, provenance, version/loader filters, and a cited `mcai research` command.
+Phase 1c adds query-aware ranking (authority, intent, answerability, concept coverage)
+and filters boilerplate, table noise, and unrelated code from answers.
 
 The default embedding provider (`local-hash`) is an offline lexical feature-hashing
 vectorizer, **not a neural semantic model**. A real neural provider can be configured
@@ -160,11 +162,16 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Cited research answers are extractive, not LLM-generated | Guarantees every technical bullet maps to a stored passage and avoids invented APIs or citations; LLM synthesis remains future work. |
 | 2026-12-11 | `mcai research` requires `--minecraft-version` and `--loader`; conflicting sources are dropped and reported | Makes Forge/NeoForge and version mixing visible rather than silently blending instructions. |
 | 2026-12-11 | Embedding keys come only from an environment variable named in config; keys are never stored or logged | Preserves the existing secret policy and keeps remote providers optional. |
+| 2026-12-11 | Phase 1c ranks research passages with query intent, authority, answerability, and concept coverage instead of raw retrieval score alone | Raw BM25/vector scores surfaced generic registry and tag pages for biome questions; intent-aware ranking favors the biome schema and loader-specific mechanics. |
+| 2026-12-11 | Answer bullets reject table/list/hex-color prose but admit code snippets only when concept and answer signals are high | Keeps wiki tables and navigation lists out of answers without hiding useful official registration examples. |
 
 ## 10. Known gaps
 
-- The control-plane foundation and Phase 1b knowledge/cited-research system exist and
-  are tested (204 tests at the time of writing).
+- The control-plane foundation and Phase 1b/1c knowledge and cited-research system
+  exist and are tested (211 tests at the time of writing).
+- Official Forge/NeoForge docs have no dedicated "create a custom biome" tutorial.
+  Custom-biome answers combine the wiki biome JSON schema with loader registry/datagen
+  docs and must state that gap rather than imply a complete official recipe.
 - Hybrid retrieval works with the offline `local-hash` provider; a real neural semantic
   provider is supported by the OpenAI-compatible interface but has not been quality-tested
   against a live embedding service. Do not claim neural semantic quality yet.

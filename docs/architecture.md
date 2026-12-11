@@ -1,12 +1,14 @@
 # Architecture
 
 > **Status: partially implemented.** The Phase 0 control-plane foundation and the
-> Phase 1b knowledge/cited-research foundation (real source connectors, SQLite FTS5 +
-> hybrid vector retrieval, replaceable embedding providers, cited answers, provenance,
-> and version filters) are implemented in `src/mcai/`. The default vector provider is
-> offline lexical feature hashing, not a neural semantic model. The autonomous
-> components below — LLM research synthesis, code intelligence, builds, runtime, vision,
-> memory, and interfaces — remain planned. See
+> Phase 1b/1c knowledge and cited-research foundation (real source connectors, SQLite
+> FTS5 + hybrid vector retrieval, replaceable embedding providers, query-aware ranking,
+> cited answers, provenance, and version filters) are implemented in `src/mcai/`.
+> Phase 1c hardens research quality: cleaner official pages, loader-aware retrieval,
+> authority/answerability ranking, and rejection of boilerplate, table, and unrelated
+> code text. The default vector provider is offline lexical feature hashing, not a
+> neural semantic model. The autonomous components below — LLM research synthesis, code
+> intelligence, builds, runtime, vision, memory, and interfaces — remain planned. See
 > [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
@@ -91,18 +93,21 @@ The runner enforces an allowlist, a denylist that wins, timeouts with process-gr
 kill, bounded output, working-directory confinement, and environment filtering. It is a
 guardrail, not a sandbox; container isolation remains required for real workloads.
 
-#### 4.1.2 Implemented knowledge and cited-research system (Phase 1b)
+#### 4.1.2 Implemented knowledge and cited-research system (Phase 1b/1c)
 
 | Module | Responsibility |
 |---|---|
 | `mcai.knowledge.models` | Source/document/search records, version normalization, verification levels. |
-| `mcai.knowledge.cleaning` | HTML/text extraction and whitespace normalization. |
+| `mcai.knowledge.cleaning` | HTML/text extraction, article preservation, skip rules, and boilerplate-line removal. |
 | `mcai.knowledge.chunking` | Deterministic overlapping chunks with word-boundary starts. |
 | `mcai.knowledge.store` | SQLite schema v2, FTS5 BM25, embedding storage, hybrid ranking, and version/loader/type/verification filters. |
 | `mcai.knowledge.embeddings` | Replaceable provider interface, offline `local-hash`, optional OpenAI-compatible `/embeddings`, vector serialization and cosine similarity. |
 | `mcai.knowledge.connectors` | Web docs, GitHub source, YouTube transcripts, local files. |
+| `mcai.knowledge.query` | Required concepts, answer signals, intent signals, and title-intent matching. |
+| `mcai.knowledge.ranking` | Authority, intent, answerability, overlap, and boilerplate/code ranking features. |
+| `mcai.knowledge.text` | Sentence splitting, term extraction, prose-quality scoring, and boilerplate detection. |
 | `mcai.knowledge.research` | Fetch → clean → chunk → store orchestration, embedding backfill, hybrid search, and research orchestration. |
-| `mcai.knowledge.answer` | Deterministic extractive answer composer with citations, verification labels, conflict warnings, and insufficient-knowledge responses. |
+| `mcai.knowledge.answer` | Deterministic extractive answer composer with sentence scoring, citations, verification labels, conflict warnings, and insufficient-knowledge responses. |
 | `mcai.knowledge.catalog` | Curated real sources with explicit versions and verification levels. |
 | `mcai.knowledge.cli` | `mcai knowledge init/bootstrap/add-*/search/stats/sources/embed` and `mcai research`. |
 

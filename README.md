@@ -4,14 +4,17 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: Phase 1b knowledge and cited research foundation complete.**
-> The system now has a version-aware knowledge base with FTS5 plus hybrid vector
-> retrieval, replaceable embedding providers, and a cited `mcai research` command.
-> The default offline vector provider is feature hashing, not a neural semantic model;
-> a real neural provider can be configured through the OpenAI-compatible interface.
-> Answers are extractive and do not call an LLM. **No autonomous Minecraft capability
-> is implemented yet** — code generation, building, world launching, vision, and memory
-> remain planned. See [`docs/development-plan.md`](docs/development-plan.md).
+> **Status: Phase 1c research-quality hardening complete.**
+> The system has a version-aware knowledge base with FTS5 plus hybrid vector retrieval,
+> replaceable embedding providers, query-aware ranking, and a cited `mcai research`
+> command. Phase 1c improves authority/answerability ranking, cleans official
+> Forge/NeoForge pages without dropping article content, and keeps low-quality prose
+> and table noise out of answers. The default offline vector provider is feature
+> hashing, not a neural semantic model; a real neural provider can be configured
+> through the OpenAI-compatible interface. Answers are extractive and do not call an
+> LLM. **No autonomous Minecraft capability is implemented yet** — code generation,
+> building, world launching, vision, and memory remain planned. See
+> [`docs/development-plan.md`](docs/development-plan.md).
 
 ---
 
@@ -44,11 +47,13 @@ Implemented and tested:
 - `mcai research` composes a cited, organized answer from retrieved passages, labels
   verified/community/unverified material, warns about version or loader conflicts, and
   states when the stored knowledge is insufficient. It is extractive, not LLM-written.
+- Query-aware ranking for research questions: authority, intent/title match,
+  answerability, required-concept coverage, and boilerplate/code penalties.
 - Real source connectors for documentation pages, GitHub source, YouTube transcripts,
   and local files, with domain allowlists, caching, rate limits, and bounded downloads.
-- A real seed corpus of 23 sources → 41 documents → 589 chunks (retrieved 2026-12-11).
-- 589 offline local-hash vectors built locally (schema v2; the database is gitignored).
-- 204 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- A real seed corpus of 52 sources → 52 documents → 677 chunks (retrieved 2026-12-11).
+- 677 offline local-hash vectors built locally (schema v2; the database is gitignored).
+- 211 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
 **Not implemented yet:** neural semantic embedding quality in the default provider,
 LLM-written answer synthesis, automatic source discovery, Java code understanding and

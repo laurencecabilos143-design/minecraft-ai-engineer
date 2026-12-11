@@ -12,6 +12,8 @@ from typing import Any, Sequence
 from mcai.errors import KnowledgeError
 
 from .embeddings import cosine_similarity, deserialize_vector, serialize_vector
+from .query import QueryAnalysis, analyze_query
+from .ranking import normalize_scores, rank_results
 
 from .models import (
     IngestResult,
@@ -98,12 +100,30 @@ CREATE INDEX IF NOT EXISTS idx_chunk_embeddings_provider
 """
 
 
-def build_match_query(query: str) -> str:
-    """Build a safe FTS5 OR-query from free text."""
+def build_match_query(
+    query: str,
+    *,
+    extra_terms: Sequence[str] = (),
+    phrases: Sequence[str] = (),
+) -> str:
+    """Build a safe FTS5 OR-query from free text and optional expansions."""
     tokens = re.findall(r"[A-Za-z0-9_]+", query or "")
-    if not tokens:
+    tokens.extend(
+        token
+        for term in extra_terms
+        for token in re.findall(r"[A-Za-z0-9_]+", term or "")
+    )
+    unique_tokens = list(dict.fromkeys(tokens))
+    safe_phrases = [
+        " ".join(re.findall(r"[A-Za-z0-9_]+", phrase or ""))
+        for phrase in phrases
+    ]
+    safe_phrases = [phrase for phrase in safe_phrases if phrase]
+    if not unique_tokens and not safe_phrases:
         raise KnowledgeError("query must contain at least one word")
-    return " OR ".join(f'"{token}"' for token in tokens)
+    parts = [f'"{token}"' for token in unique_tokens]
+    parts.extend(f'"{phrase}"' for phrase in dict.fromkeys(safe_phrases))
+    return " OR ".join(parts)
 
 
 class KnowledgeStore:
@@ -357,7 +377,9 @@ class KnowledgeStore:
                 clauses.append("s.loader = ?")
                 params.append(loader_value)
             else:
-                clauses.append("(s.loader = ? OR s.loader = 'general')")
+                clauses.append(
+                    "(s.loader = ? OR s.loader = 'general' OR s.loader = 'vanilla')"
+                )
                 params.append(loader_value)
         if source_type:
             clauses.append("s.source_type = ?")
@@ -397,8 +419,14 @@ class KnowledgeStore:
         verification: Verification | str | None = None,
         limit: int = 10,
         strict_filters: bool = False,
+        analysis: QueryAnalysis | None = None,
     ) -> list[SearchResult]:
-        match_query = build_match_query(query)
+        analysis = analysis or analyze_query(query)
+        match_query = build_match_query(
+            query,
+            extra_terms=analysis.expanded_terms,
+            phrases=analysis.phrases,
+        )
         clauses, params = self._filter_clauses(
             version=version,
             loader=loader,
@@ -457,6 +485,7 @@ class KnowledgeStore:
         ):
             raise KnowledgeError("candidate_limit must be a positive integer")
 
+        analysis = analyze_query(query)
         if (
             hybrid
             and query_vector is not None
@@ -465,6 +494,7 @@ class KnowledgeStore:
         ):
             return self._search_hybrid(
                 query,
+                analysis=analysis,
                 query_vector=query_vector,
                 embedding_provider=embedding_provider,
                 embedding_model=embedding_model,
@@ -477,20 +507,27 @@ class KnowledgeStore:
                 vector_weight=vector_weight,
                 candidate_limit=candidate_limit,
             )
-        return self._search_fts(
+        candidates = self._search_fts(
             query,
             version=version,
             loader=loader,
             source_type=source_type,
             verification=verification,
-            limit=limit,
+            limit=max(candidate_limit, limit),
             strict_filters=strict_filters,
+            analysis=analysis,
+        )
+        return rank_results(
+            analysis,
+            normalize_scores(candidates),
+            limit=limit,
         )
 
     def _search_hybrid(
         self,
         query: str,
         *,
+        analysis: QueryAnalysis,
         query_vector: Sequence[float],
         embedding_provider: str,
         embedding_model: str,
@@ -513,6 +550,7 @@ class KnowledgeStore:
                 verification=verification,
                 limit=candidate_limit,
                 strict_filters=strict_filters,
+                analysis=analysis,
             )
         except KnowledgeError:
             fts_results = []
@@ -536,7 +574,11 @@ class KnowledgeStore:
         scored = scored[:candidate_limit]
 
         if not scored:
-            return fts_results
+            return rank_results(
+                analysis,
+                normalize_scores(fts_results),
+                limit=limit,
+            )
 
         fts_by_id = {result.chunk_id: result for result in fts_results}
         vector_by_id = {
@@ -559,8 +601,7 @@ class KnowledgeStore:
             combined = (1.0 - vector_weight) * fts_score + vector_weight * vector_score
             merged.append(replace(base, score=combined, retrieval="hybrid"))
 
-        merged.sort(key=lambda result: result.score, reverse=True)
-        return merged[:limit]
+        return rank_results(analysis, merged, limit=limit)
 
     def chunks_for_embedding(
         self,

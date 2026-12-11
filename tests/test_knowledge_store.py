@@ -86,6 +86,39 @@ def test_same_content_is_unchanged_and_updates_retrieval_time(store):
     assert store.get_source(first.source_id).retrieved_at == "2026-12-12T07:00:00Z"
 
 
+def test_search_includes_vanilla_baseline_for_loader_queries(store):
+    ingest(
+        store,
+        make_doc(
+            "https://minecraft.wiki/w/Biome_definition",
+            "Biome definition climate temperature effects has_precipitation.",
+            title="Biome definition",
+            version="general",
+            loader=Loader.VANILLA,
+            verification=Verification.COMMUNITY,
+            source_type=SourceType.WIKI,
+        ),
+    )
+    ingest(
+        store,
+        make_doc(
+            "https://docs.minecraftforge.net/en/1.20.x/registries/",
+            "Forge registry registration DeferredRegister.",
+            title="Registries",
+            version="1.20.x",
+            loader=Loader.FORGE,
+        ),
+    )
+    biome_results = store.search(
+        "biome", version="1.20.1", loader=Loader.FORGE
+    )
+    registry_results = store.search(
+        "registry", version="1.20.1", loader=Loader.FORGE
+    )
+    assert Loader.VANILLA in {result.loader for result in biome_results}
+    assert Loader.FORGE in {result.loader for result in registry_results}
+
+
 def test_same_content_can_update_title(store):
     first = ingest(store, make_doc("https://example.com/a", "biome terrain", title="Old"))
     ingest(store, make_doc("https://example.com/a", "biome terrain", title="New"))

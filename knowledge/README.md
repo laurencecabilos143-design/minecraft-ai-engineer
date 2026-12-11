@@ -50,17 +50,17 @@ them as authoritative API documentation.
 
 ## Real seed corpus (retrieved 2026-12-11)
 
-The curated catalog currently contains **23 sources**, which produced **41 documents**
-and **589 chunks**:
+The current seed corpus contains **52 stored sources**, which produced **52 documents**
+and **677 chunks**:
 
-- 17 documentation pages: Minecraft Wiki, NeoForge 1.21.1 docs, Forge 1.20.x/1.21.x
-  docs, Oracle Java 21 docs, Gradle docs
-- 20 GitHub source files: MinecraftForge 1.20.x and NeoForge 1.21.1 world/biome code
+- 22 documentation pages: 6 Minecraft Wiki pages, 10 Forge/NeoForge docs pages,
+  3 Oracle Java docs pages, and 3 Gradle docs pages
+- 26 GitHub source files: MinecraftForge 1.20.x and NeoForge 1.21.1 world/biome code
 - 4 YouTube tutorial transcript excerpts: NeoForge 1.21.1 worldgen/tree/bush and Forge
   1.20.1 custom biomes
 
-The local database also contains **589 `local-hash` vectors** (512 dimensions) for the
-589 chunks. The exact URLs, versions, loaders, verification levels, retrieval dates,
+The local database also contains **677 `local-hash` vectors** (512 dimensions) for the
+677 chunks. The exact URLs, versions, loaders, verification levels, retrieval dates,
 content hashes, and chunk counts are recorded in
 [`seed_manifest.json`](seed_manifest.json). The database and vectors are local and
 gitignored because they are generated data.

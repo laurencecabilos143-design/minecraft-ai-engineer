@@ -1,12 +1,15 @@
 # Development Plan
 
-> **Status: Phase 1b hybrid retrieval and cited research complete.** The control
-> plane, version-aware knowledge base, replaceable embedding providers, hybrid ranking,
-> and cited `mcai research` command are implemented. The default vector provider is
-> offline lexical feature hashing, not a neural semantic model. LLM synthesis, live
-> neural-provider validation, and all autonomous Minecraft capabilities remain
-> **Planned** unless the status table says otherwise. Update this table whenever a
-> capability moves from planned to scaffolded to implemented.
+> **Status: Phase 1c research-quality hardening complete.** The control plane,
+> version-aware knowledge base, replaceable embedding providers, hybrid retrieval,
+> query-aware ranking, and cited `mcai research` command are implemented. Phase 1c
+> targets answer quality: authority/answerability ranking, cleaner official pages,
+> loader/version filtering, and filtering of boilerplate, table, and unrelated code
+> text. The default vector provider is offline lexical feature hashing, not a neural
+> semantic model. LLM synthesis, live neural-provider validation, and all autonomous
+> Minecraft capabilities remain **Planned** unless the status table says otherwise.
+> Update this table whenever a capability moves from planned to scaffolded to
+> implemented.
 
 ## 1. Objective
 
@@ -35,15 +38,16 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `204 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `211 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
 | Research | Provenance, retrieval dates, verification levels | Implemented | `knowledge/seed_manifest.json`, `knowledge/README.md` |
-| Research | Real seed corpus | Implemented | 23 sources → 41 documents → 589 chunks, retrieved 2026-12-11 |
+| Research | Real seed corpus | Implemented | 52 sources → 52 documents → 677 chunks, retrieved 2026-12-11 |
 | Research | Replaceable embedding providers and hybrid retrieval | Implemented | `src/mcai/knowledge/embeddings.py`, `src/mcai/knowledge/store.py`; offline `local-hash` tested, OpenAI-compatible interface tested with a fake transport |
 | Research | Cited research command (`mcai research`) | Implemented | `src/mcai/knowledge/answer.py`, `src/mcai/knowledge/cli.py`, `tests/test_knowledge_answer.py`, `tests/test_knowledge_cli.py` |
 | Research | Version/loader conflict handling and insufficient-knowledge responses | Implemented | `src/mcai/knowledge/answer.py`, `tests/test_knowledge_answer.py` |
+| Research | Query-aware authority, intent, answerability, and boilerplate/code ranking | Implemented | `src/mcai/knowledge/query.py`, `ranking.py`, `text.py`, `tests/test_knowledge_quality.py` |
 | Research | Neural semantic provider quality validation | Planned | Interface exists; no live neural provider exercised |
 | Research | LLM answer synthesis | Planned | Current answers are extractive, not LLM-written |
 | Code | Text-level Java source retrieval from official loaders | Implemented | 20 GitHub source files in the seed corpus |
@@ -96,7 +100,7 @@ Acceptance criteria:
   controls are covered by tests.
 - No secrets are stored in configuration or emitted in logs.
 
-Status: **Complete** (204 local tests pass; GitHub Actions CI is green on Python 3.12
+Status: **Complete** (211 local tests pass; GitHub Actions CI is green on Python 3.12
 and 3.13).
 
 ### Phase 1/1b — Knowledge ingestion, hybrid retrieval, and cited research (complete)
@@ -148,8 +152,8 @@ Acceptance criteria:
   work with no key; remote embeddings are optional.
 
 Evidence:
-- 204 tests pass locally (`python -m pytest -q`).
-- Real corpus: 23 catalog sources → 41 documents → 589 chunks; 589 `local-hash` vectors
+- 211 tests pass locally (`python -m pytest -q`).
+- Real corpus: 52 stored sources → 52 documents → 677 chunks; 677 `local-hash` vectors
   in the local schema-v2 database.
 - Real research checks: 1.21.1 NeoForge and 1.20.1 Forge queries returned loader-correct
   cited sources; `--verified-only` and `--strict` behaved as specified.
@@ -160,6 +164,58 @@ discovery, and a vector index remain planned.**
 Risks: source ToS, noisy transcripts, version drift, lexical-vs-semantic mismatch.
 Mitigation: allowlists, version filters, provenance, verification labels, and an
 explicit local-hash limitation note.
+
+### Phase 1c — Research-quality hardening (complete)
+
+**Goal:** make research answers useful for real Forge/NeoForge terrain work before
+adding an LLM. The motivating failure was a Forge 1.20.1 custom-biome query returning
+tag documentation and unrelated registry/code fragments instead of biome schema and
+registration guidance.
+
+Implemented:
+- Cleaner extraction for official docs: skip navigation/sidebar/TOC/breadcrumb
+  boilerplate while preserving article bodies nested in sidebar wrapper elements.
+- Loader-aware retrieval: vanilla baseline sources are included with loader-specific
+  sources; strict mode still restricts to the requested loader.
+- Query analysis: required concepts, answer signals, intent signals, and title-intent
+  matching for biomes, trees, features, registration, and biome modifiers.
+- Ranking features: term/concept/phrase overlap, answerability, title overlap, intent,
+  source authority, and boilerplate/code penalties.
+- Answer selection: sentence-level overlap/concept/phrase/signal/quality/intent scoring,
+  weak-sentence rejection, table/list/hex-color filtering, and relevant code-snippet
+  admission only when concept and answer signals are high.
+- More wiki coverage for biome, world generation, tree, biome definition, configured
+  feature, and placed feature.
+
+Verified:
+- Forge 1.20.1 custom-biome research now ranks the Minecraft Wiki biome definition
+  first and surfaces the `data/<namespace>/worldgen/biome` path and biome JSON fields;
+  tag documentation no longer dominates the key findings.
+- NeoForge 1.21.1 custom-biome research surfaces biome modifiers and the wiki biome
+  schema; the answer states that NeoForge's official docs cover modifiers rather than
+  vanilla biome creation.
+- Tree/feature queries surface placed/configured feature docs and relevant registration
+  code rather than unrelated navigation lists.
+
+Remaining:
+- Official Forge/NeoForge docs do not contain a dedicated "create a custom biome"
+  tutorial; answers must combine registry/datagen docs with the wiki JSON schema and
+  clearly label that gap.
+- Answer composition is still extractive; LLM synthesis and a real neural embedding
+  provider remain planned.
+
+Acceptance criteria:
+- The custom-biome query returns biome-specific, cited material. **Verified locally**
+  against the rebuilt corpus.
+- Boilerplate and table noise do not appear in key findings. **Implemented and tested**
+  with cleaning, prose-quality, and answer-quality tests.
+- Relevant official code snippets remain available for technical questions.
+  **Implemented and tested.**
+- No new autonomous capability is claimed. **Verified:** the repository still contains
+  no Minecraft mod and no build/runtime/vision loop.
+
+Status: **Phase 1c complete. LLM synthesis, live neural embeddings, automatic source
+discovery, and all autonomous Minecraft capabilities remain planned.**
 
 ### Phase 2 — Code understanding and safe editing
 

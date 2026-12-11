@@ -1,10 +1,10 @@
 # Installation and Usage
 
-> **Scope:** Phase 1b knowledge and cited-research foundation. The control plane
+> **Scope:** Phase 1c knowledge and cited-research foundation. The control plane
 > provides configuration, structured logging, safe command execution, a version-aware
-> knowledge base with FTS5 + hybrid vector retrieval, and a cited `mcai research`
-> command. The default vector provider is offline feature hashing, not a neural
-> semantic model; answers are extractive and do not call an LLM. It does **not** write,
+> knowledge base with FTS5 + hybrid vector retrieval, query-aware ranking, and a cited
+> `mcai research` command. The default vector provider is offline feature hashing, not a
+> neural semantic model; answers are extractive and do not call an LLM. It does **not** write,
 > build, or run Minecraft mods yet. Those capabilities remain planned; see
 > [`development-plan.md`](development-plan.md).
 
@@ -79,11 +79,12 @@ mcai research "How do I create a custom biome?" \
   --minecraft-version 1.21.1 --loader neoforge
 ```
 
-`bootstrap` fetches the curated real-source catalog (23 sources at the time of writing),
-stores 41 documents / 589 chunks with URLs and retrieval dates, and then builds local
-embeddings (589 `local-hash` vectors at the time of writing). Use `--no-embed` to skip
-embedding generation. The database is local (`data/knowledge.db`, gitignored); the
-committed provenance manifest is `knowledge/seed_manifest.json`. See
+`bootstrap` fetches the curated catalog (34 source specs, expanded to 52 stored sources
+at the time of writing), stores 52 documents / 677 chunks with URLs and retrieval dates,
+and then builds local embeddings (677 `local-hash` vectors at the time of writing). Use
+`--no-embed` to skip embedding generation. The database is local and gitignored
+(`data/knowledge.db`); the committed provenance manifest is
+`knowledge/seed_manifest.json`. See
 [`../knowledge/README.md`](../knowledge/README.md) for source types, version rules,
 verification levels, embedding providers, and all commands.
 

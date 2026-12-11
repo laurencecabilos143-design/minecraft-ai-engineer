@@ -18,18 +18,9 @@ from .models import (
     normalize_loader,
     normalize_version,
 )
-
-_TERM_RE = re.compile(r"[a-z0-9_]+")
-_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
-
-_STOPWORDS = frozenset(
-    {
-        "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
-        "for", "from", "how", "i", "if", "in", "is", "it", "my", "of", "on",
-        "or", "should", "that", "the", "then", "there", "these", "this", "to",
-        "use", "what", "when", "where", "which", "with", "you", "your",
-    }
-)
+from .query import QueryAnalysis, analyze_query
+from .ranking import ranking_features
+from .text import clip, prose_quality, sentences, terms
 
 _TITLE_IGNORED = frozenset(
     {"add", "create", "make", "use", "using", "get", "set", "work", "works",
@@ -47,93 +38,6 @@ _VERIFICATION_ORDER = {
     Verification.COMMUNITY: 1,
     Verification.UNVERIFIED: 2,
 }
-
-
-def _stem(token: str) -> str:
-    if token.endswith("ies") and len(token) > 4:
-        return token[:-3] + "y"
-    if token.endswith(("ches", "shes", "sses", "xes", "zes")):
-        return token[:-2]
-    if token.endswith("s") and len(token) > 3 and not token.endswith(("ss", "us", "is")):
-        return token[:-1]
-    return token
-
-
-def _terms(text: str) -> set[str]:
-    return {
-        _stem(token)
-        for token in _TERM_RE.findall((text or "").lower())
-        if token not in _STOPWORDS and len(token) > 1
-    }
-
-
-def _sentences(text: str) -> list[str]:
-    normalized = " ".join((text or "").split())
-    if not normalized:
-        return []
-    parts = [part.strip() for part in _SENTENCE_RE.split(normalized) if part.strip()]
-    return parts or [normalized]
-
-
-_CODE_CHARS = frozenset("{}[]();=<>/*\"|")
-
-
-def _prose_quality(sentence: str) -> float:
-    words = _TERM_RE.findall(sentence.lower())
-    if len(words) < 5:
-        return 0.0
-    code_ratio = sum(1 for char in sentence if char in _CODE_CHARS) / max(1, len(sentence))
-    quality = 1.0
-    if code_ratio > 0.10:
-        quality = 0.15
-    elif code_ratio > 0.05:
-        quality = 0.5
-    if sentence.count(":") >= 4:
-        quality *= 0.5
-    if sentence.count("(") + sentence.count(")") > 6:
-        quality *= 0.5
-    if any(
-        marker in sentence
-        for marker in (
-            "));",
-            "::",
-            "//",
-            "->",
-            "Codec.",
-            "Builder.",
-            "@Override",
-            "@ApiStatus",
-            "public ",
-            "private ",
-            "static ",
-        )
-    ):
-        quality *= 0.15
-    lowered = sentence.lower()
-    if any(
-        marker in lowered
-        for marker in (
-            "recommended section",
-            "section to read",
-            "table of contents",
-            "built with mkdocs",
-        )
-    ):
-        quality *= 0.1
-    if lowered.startswith(
-        ("public ", "private ", "protected ", "static ", "final ", "@", "//", "/*", "*")
-    ):
-        quality *= 0.2
-    if sentence.count("...") >= 2:
-        quality *= 0.5
-    return quality
-
-
-def _clip(text: str, limit: int = 420) -> str:
-    if len(text) <= limit:
-        return text
-    clipped = text[: limit - 3].rsplit(" ", 1)[0].rstrip()
-    return (clipped or text[: limit - 3]).rstrip() + "..."
 
 
 @dataclass(frozen=True)
@@ -173,6 +77,8 @@ class ResearchAnswer:
     warnings: tuple[str, ...] = ()
     coverage: float = 0.0
     title_coverage: float = 0.0
+    answerability: float = 0.0
+    missing_concepts: tuple[str, ...] = ()
     results: tuple[SearchResult, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
@@ -184,6 +90,8 @@ class ResearchAnswer:
             "answer": self.answer,
             "coverage": self.coverage,
             "title_coverage": self.title_coverage,
+            "answerability": self.answerability,
+            "missing_concepts": list(self.missing_concepts),
             "warnings": list(self.warnings),
             "citations": [citation.to_dict() for citation in self.citations],
             "results": [result.to_dict() for result in self.results],
@@ -203,7 +111,7 @@ class AnswerComposer:
         mode: str = "fts",
         strict: bool = False,
         verified_only: bool = False,
-        max_findings: int = 8,
+        max_findings: int = 10,
         extra_warnings: Sequence[str] = (),
     ) -> ResearchAnswer:
         if not question or not question.strip():
@@ -222,7 +130,7 @@ class AnswerComposer:
                 continue
             if (
                 requested_loader is not Loader.GENERAL
-                and result.loader not in {requested_loader, Loader.GENERAL}
+                and result.loader not in {requested_loader, Loader.GENERAL, Loader.VANILLA}
             ):
                 warnings.append(
                     f"Excluded a {result.loader.value} source because the requested "
@@ -267,23 +175,35 @@ class AnswerComposer:
             )
 
         self._add_conflict_warnings(safe_results, requested_loader, warnings)
-        query_terms = _terms(question)
-        coverage = self._coverage(query_terms, safe_results)
-        title_coverage = self._title_coverage(query_terms, safe_results)
+        analysis = analyze_query(question)
+        coverage = self._coverage(analysis, safe_results)
+        title_coverage = self._title_coverage(analysis.terms, safe_results)
+        missing_concepts = analysis.missing_concepts(
+            " ".join(result.text for result in safe_results),
+            " ".join(result.title for result in safe_results),
+        )
         if coverage < 0.5:
             warnings.append(
                 "The retrieved passages cover only part of the question; treat the "
                 "answer as partial and check the cited sources."
             )
-        if title_coverage < 0.75:
+        top_title_matches_intent = bool(safe_results) and analysis.intent_title_match(
+            safe_results[0].title
+        )
+        if title_coverage < 0.75 and not top_title_matches_intent:
             warnings.append(
                 "No retrieved source title closely matches the question; the findings "
                 "may describe related APIs rather than a complete answer."
             )
 
-        findings = self._select_findings(
-            query_terms, safe_results, max_findings=max_findings
+        findings, answerability = self._select_findings(
+            analysis, safe_results, max_findings=max_findings
         )
+        if analysis.procedural and answerability < 0.4:
+            warnings.append(
+                "No retrieved passage contains a concrete procedure or API for this "
+                "question; the answer may describe related concepts only."
+            )
         citations: list[Citation] = []
         citation_index: dict[int, int] = {}
         grouped: dict[Verification, list[tuple[str, int]]] = {
@@ -321,6 +241,8 @@ class AnswerComposer:
             verified_only=verified_only,
             coverage=coverage,
             title_coverage=title_coverage,
+            answerability=answerability,
+            missing_concepts=missing_concepts,
             warnings=warnings,
             grouped=grouped,
             citations=citations,
@@ -336,26 +258,33 @@ class AnswerComposer:
             warnings=tuple(warnings),
             coverage=coverage,
             title_coverage=title_coverage,
+            answerability=answerability,
+            missing_concepts=missing_concepts,
             results=tuple(safe_results),
         )
 
     @staticmethod
-    def _coverage(query_terms: set[str], results: Sequence[SearchResult]) -> float:
-        if not query_terms:
+    def _coverage(analysis: QueryAnalysis, results: Sequence[SearchResult]) -> float:
+        if analysis.required_concepts:
+            return analysis.concept_coverage(
+                " ".join(result.text for result in results),
+                " ".join(result.title for result in results),
+            )
+        if not analysis.terms:
             return 0.0
-        available = _terms(" ".join(result.text for result in results))
-        return len(query_terms & available) / len(query_terms)
+        available = terms(" ".join(result.text for result in results))
+        return len(analysis.terms & available) / len(analysis.terms)
 
     @staticmethod
     def _title_coverage(
-        query_terms: set[str], results: Sequence[SearchResult]
+        query_terms: frozenset[str], results: Sequence[SearchResult]
     ) -> float:
-        terms = query_terms - _TITLE_IGNORED
-        if not terms:
+        title_terms = set(query_terms) - _TITLE_IGNORED
+        if not title_terms:
             return 1.0
         return max(
             (
-                len(terms & _terms(result.title)) / len(terms)
+                len(title_terms & terms(result.title)) / len(title_terms)
                 for result in results
             ),
             default=0.0,
@@ -414,35 +343,70 @@ class AnswerComposer:
 
     @staticmethod
     def _select_findings(
-        query_terms: set[str],
+        analysis: QueryAnalysis,
         results: Sequence[SearchResult],
         *,
         max_findings: int,
-    ) -> list[tuple[SearchResult, str]]:
-        scored: list[tuple[float, int, int, SearchResult, str]] = []
+    ) -> tuple[list[tuple[SearchResult, str]], float]:
+        scored: list[tuple[float, int, int, SearchResult, str, float]] = []
         for result_index, result in enumerate(results):
-            sentences = _sentences(result.text)
-            local: list[tuple[float, int, str]] = []
-            for position, sentence in enumerate(sentences):
+            features = ranking_features(analysis, result)
+            authority = features.authority
+            intent_bonus = features.intent_bonus
+            local: list[tuple[float, int, str, float]] = []
+            for position, sentence in enumerate(sentences(result.text)):
                 if len(sentence) < 12:
                     continue
-                overlap = len(query_terms & _terms(sentence)) / max(1, len(query_terms))
-                if overlap <= 0.0:
-                    continue
-                quality = _prose_quality(sentence)
-                if quality < 0.4:
-                    continue
-                bonus = 0.05 if position < 2 else 0.0
-                verification_bonus = {
-                    Verification.VERIFIED: 0.35,
-                    Verification.COMMUNITY: 0.15,
-                    Verification.UNVERIFIED: 0.0,
-                }[result.verification]
-                local.append(
-                    (overlap * quality + bonus + verification_bonus, position, sentence)
+                sentence_terms = terms(sentence)
+                overlap = (
+                    len(analysis.terms & sentence_terms) / len(analysis.terms)
+                    if analysis.terms
+                    else 0.0
                 )
+                concept = analysis.concept_coverage(sentence)
+                phrase = (
+                    sum(1 for item in analysis.phrases if item in sentence.lower())
+                    / len(analysis.phrases)
+                    if analysis.phrases
+                    else 0.0
+                )
+                signal = analysis.answerability(sentence)
+                if overlap <= 0.0 and concept <= 0.0 and phrase <= 0.0:
+                    continue
+                quality = prose_quality(sentence)
+                code_like = any(
+                    marker in sentence
+                    for marker in (
+                        "{", "}", ";", "//", "public ", "private ", "static ",
+                        "ResourceKey", "Registry", "bootstrap", "codec()",
+                    )
+                )
+                if quality < 0.35 and not (
+                    (concept >= 0.4 and signal >= 0.10 and quality >= 0.25)
+                    or (code_like and concept >= 0.75 and signal >= 0.25)
+                ):
+                    continue
+                sentence_intent = analysis.intent_score(sentence, result.title)
+                score = (
+                    0.28 * overlap
+                    + 0.30 * concept
+                    + 0.10 * phrase
+                    + 0.25 * signal
+                    + 0.07 * quality
+                    + 0.25 * sentence_intent
+                    + authority
+                    + intent_bonus
+                )
+                if position < 2:
+                    score += 0.02
+                if analysis.intent == "custom_biome" and any(
+                    marker in sentence.lower()
+                    for marker in ("worldgen/biome", "biome definition", "stored as json")
+                ):
+                    score += 0.18
+                local.append((score, position, sentence, signal))
             local.sort(key=lambda item: (-item[0], item[1]))
-            for score, position, sentence in local[:2]:
+            for score, _position, sentence, signal in local[:4]:
                 scored.append(
                     (
                         score,
@@ -450,26 +414,14 @@ class AnswerComposer:
                         result_index,
                         result,
                         sentence,
+                        signal,
                     )
                 )
-
-        if not scored:
-            for result_index, result in enumerate(results[:3]):
-                for position, sentence in enumerate(_sentences(result.text)[:4]):
-                    if len(sentence) >= 12 and _prose_quality(sentence) > 0.2:
-                        scored.append(
-                            (
-                                0.0,
-                                _VERIFICATION_ORDER[result.verification],
-                                result_index,
-                                result,
-                                sentence,
-                            )
-                        )
 
         scored.sort(key=lambda item: (-item[0], item[1], item[2]))
         selected: list[tuple[SearchResult, str]] = []
         seen: set[str] = set()
+        max_signal = 0.0
         counts = {
             Verification.VERIFIED: 0,
             Verification.COMMUNITY: 0,
@@ -477,10 +429,10 @@ class AnswerComposer:
         }
         limits = {
             Verification.VERIFIED: max_findings,
-            Verification.COMMUNITY: 2,
+            Verification.COMMUNITY: min(4, max_findings),
             Verification.UNVERIFIED: 2,
         }
-        for _score, _verification_order, _result_index, result, sentence in scored:
+        for _score, _verification_order, _result_index, result, sentence, signal in scored:
             verification = result.verification
             if counts[verification] >= limits[verification]:
                 continue
@@ -489,10 +441,11 @@ class AnswerComposer:
                 continue
             seen.add(key)
             counts[verification] += 1
-            selected.append((result, _clip(sentence)))
+            max_signal = max(max_signal, signal)
+            selected.append((result, clip(sentence)))
             if len(selected) >= max_findings:
                 break
-        return selected
+        return selected, min(1.0, max_signal * 4.0)
 
     @staticmethod
     def _render_answer(
@@ -505,6 +458,8 @@ class AnswerComposer:
         verified_only: bool,
         coverage: float,
         title_coverage: float,
+        answerability: float,
+        missing_concepts: Sequence[str],
         warnings: Sequence[str],
         grouped: dict[Verification, list[tuple[str, int]]],
         citations: Sequence[Citation],
@@ -554,8 +509,13 @@ class AnswerComposer:
         loaders = sorted({result.loader.value for result in results})
         lines.append(f"- Retrieved source versions: {', '.join(versions)}.")
         lines.append(f"- Retrieved source loaders: {', '.join(loaders)}.")
-        lines.append(f"- Question-term coverage in retrieved passages: {coverage:.0%}.")
+        lines.append(f"- Required-concept coverage in retrieved passages: {coverage:.0%}.")
+        lines.append(f"- Passage answerability: {answerability:.0%}.")
         lines.append(f"- Best source-title term coverage: {title_coverage:.0%}.")
+        if missing_concepts:
+            lines.append(
+                "- Missing concepts: " + ", ".join(missing_concepts) + "."
+            )
         if warnings:
             for warning in warnings:
                 lines.append(f"- {warning}")

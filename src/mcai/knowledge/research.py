@@ -18,6 +18,7 @@ from mcai.knowledge.models import (
     SourceType,
     Verification,
 )
+from mcai.knowledge.query import analyze_query
 from mcai.knowledge.store import KnowledgeStore
 
 from .connectors.base import Connector
@@ -256,7 +257,7 @@ class ResearchService:
         if hybrid and self.embedding_ready():
             provider = self.embedding_provider
             try:
-                query_vector = provider.embed([query])[0]
+                query_vector = provider.embed([analyze_query(query).embedding_text])[0]
                 return self.store.search(
                     query,
                     version=version,
@@ -298,7 +299,7 @@ class ResearchService:
         strict: bool = False,
         verified_only: bool = False,
         hybrid: bool = True,
-        max_findings: int = 8,
+        max_findings: int = 10,
     ) -> ResearchAnswer:
         warnings: list[str] = []
         mode = "fts"
@@ -308,7 +309,7 @@ class ResearchService:
         if hybrid and self.embedding_ready():
             provider = self.embedding_provider
             try:
-                query_vector = provider.embed([question])[0]
+                query_vector = provider.embed([analyze_query(question).embedding_text])[0]
                 results = self.store.search(
                     question,
                     version=minecraft_version,

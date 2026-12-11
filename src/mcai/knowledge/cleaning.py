@@ -8,7 +8,36 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 
 _SKIP_TAGS = frozenset(
-    {"script", "style", "noscript", "template", "svg", "canvas", "iframe"}
+    {
+        "script", "style", "noscript", "template", "svg", "canvas", "iframe",
+        "nav", "header", "footer", "aside",
+    }
+)
+_SKIP_ROLES = frozenset({"navigation", "banner", "contentinfo", "search"})
+_SKIP_MARKERS = frozenset(
+    {
+        "nav", "navbar", "navigation", "nav-collapsible", "md-nav",
+        "sidebar-left", "sidebar-right", "sidebar-nav", "sidebar-sticky",
+        "md-sidebar", "menu", "toc", "toc-subitem", "breadcrumb",
+        "footer", "site-header", "skip-link",
+    }
+)
+_BOILERPLATE_LINE_RE = re.compile(
+    r"^(?:"
+    r"skip to (?:main )?content|on this page|navigation|docs:|"
+    r"version: .*|this is documentation for .*|"
+    r"for up-to-date documentation, see .*|built with .*mkdocs.*|"
+    r"from minecraft wiki|jump to navigation|jump to search|history|"
+    r"an interactive widget is being loaded.*|"
+    r".*\[edit \| edit source\].*"
+    r")$",
+    re.IGNORECASE,
+)
+_VOID_TAGS = frozenset(
+    {
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr",
+    }
 )
 _BLOCK_TAGS = frozenset(
     {
@@ -52,11 +81,35 @@ class _TextExtractor(HTMLParser):
         self._title_parts: list[str] = []
         self._text_parts: list[str] = []
         self._skip_depth = 0
+        self._tag_stack: list[tuple[str, bool]] = []
         self._in_title = False
+
+    @staticmethod
+    def _is_skip_element(tag: str, attrs) -> bool:
+        if tag in _SKIP_TAGS:
+            return True
+        attributes = {
+            str(name).lower(): str(value or "").lower()
+            for name, value in attrs
+        }
+        if attributes.get("hidden") is not None:
+            return True
+        if attributes.get("aria-hidden") == "true":
+            return True
+        if attributes.get("role") in _SKIP_ROLES:
+            return True
+        if tag in {"html", "body", "main", "article"}:
+            return False
+        marker = f"{attributes.get('class', '')} {attributes.get('id', '')}"
+        tokens = set(re.split(r"\s+", marker.strip()))
+        return bool(tokens & _SKIP_MARKERS)
 
     def handle_starttag(self, tag: str, attrs) -> None:
         tag = tag.lower()
-        if tag in _SKIP_TAGS:
+        is_skip = self._is_skip_element(tag, attrs)
+        if tag not in _VOID_TAGS:
+            self._tag_stack.append((tag, is_skip))
+        if is_skip:
             self._skip_depth += 1
             return
         if tag == "title":
@@ -66,13 +119,28 @@ class _TextExtractor(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
-        if tag in _SKIP_TAGS and self._skip_depth:
-            self._skip_depth -= 1
-            return
+        if tag not in _VOID_TAGS and self._tag_stack:
+            match = next(
+                (
+                    index
+                    for index in range(len(self._tag_stack) - 1, -1, -1)
+                    if self._tag_stack[index][0] == tag
+                ),
+                None,
+            )
+            if match is not None:
+                popped = self._tag_stack[match:]
+                del self._tag_stack[match:]
+                self._skip_depth -= sum(1 for _name, skip in popped if skip)
         if tag == "title":
             self._in_title = False
         elif tag in _BLOCK_TAGS and not self._skip_depth:
             self._text_parts.append("\n")
+
+    def handle_startendtag(self, tag: str, attrs) -> None:
+        self.handle_starttag(tag, attrs)
+        if tag.lower() not in _VOID_TAGS:
+            self.handle_endtag(tag)
 
     def handle_data(self, data: str) -> None:
         if self._skip_depth:
@@ -101,7 +169,7 @@ def normalize_whitespace(text: str) -> str:
     lines = []
     for line in text.split("\n"):
         line = re.sub(r"[ \t\f\v]+", " ", line).strip()
-        if line:
+        if line and not _BOILERPLATE_LINE_RE.match(line):
             lines.append(line)
     return "\n".join(lines)
 
