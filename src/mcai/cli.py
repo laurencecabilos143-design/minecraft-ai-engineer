@@ -10,6 +10,7 @@ from pathlib import Path
 from mcai import __version__
 from mcai.config import find_config_path, load_settings
 from mcai.errors import (
+    BuildError,
     CommandRejected,
     ConfigError,
     ExecutionError,
@@ -25,6 +26,7 @@ from mcai.knowledge.cli import (
     register_knowledge_subparser,
     register_research_subparser,
 )
+from mcai.build.cli import handle_build, register_build_subparser
 from mcai.logging import configure_logging
 from mcai.project.cli import (
     handle_code,
@@ -98,6 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_ask_subparser(subparsers)
     register_project_subparser(subparsers)
     register_code_subparser(subparsers)
+    register_build_subparser(subparsers)
     return parser
 
 
@@ -177,7 +180,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.subcommand == "code":
             configure_logging(settings)
             return handle_code(args, settings)
+        if args.subcommand == "build":
+            configure_logging(settings)
+            return handle_build(args, settings)
     except (
+        BuildError,
         ConfigError,
         CommandRejected,
         ExecutionError,

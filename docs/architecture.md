@@ -1,17 +1,21 @@
 # Architecture
 
 > **Status: partially implemented.** The Phase 0 control-plane foundation, the
-> Phase 1b/1c/1d knowledge and research foundation, and the Phase 2 code-intelligence
-> foundation are implemented in `src/mcai/`: real source connectors, SQLite FTS5 +
-> hybrid vector retrieval, replaceable embedding providers, query-aware ranking, cited
-> answers, provenance, version filters, grounded LLM answer generation, Gradle/Java
-> project detection, structural Java parsing/indexing, and path-confined approved edits.
-> The default vector provider is offline lexical feature hashing, not a neural semantic
-> model. The default LLM provider is `none`, so `mcai ask` returns the deterministic
-> extractive answer unless an OpenAI-compatible provider and environment key are
-> configured. The Java parser is navigation-grade, not tree-sitter or a compiler front
-> end. The remaining autonomous components below — tree-sitter/API catalog, coder
-> agent, builds, runtime, vision, memory, and interfaces — remain planned. See
+> Phase 1b/1c/1d knowledge and research foundation, the Phase 2 code-intelligence
+> foundation, and the Phase 3 safe-build foundation are implemented in `src/mcai/`:
+> real source connectors, SQLite FTS5 + hybrid vector retrieval, replaceable embedding
+> providers, query-aware ranking, cited answers, provenance, version filters, grounded
+> LLM answer generation, Gradle/Java project detection, structural Java parsing/indexing,
+> path-confined approved edits, Java/Gradle compatibility checks, allowlisted Gradle
+> execution through the safe runner, retained logs/reports, and structured compiler
+> diagnostics. The default vector provider is offline lexical feature hashing, not a
+> neural semantic model. The default LLM provider is `none`, so `mcai ask` returns the
+> deterministic extractive answer unless an OpenAI-compatible provider and environment
+> key are configured. The Java parser is navigation-grade, not tree-sitter or a compiler
+> front end. The build layer is a host-runner foundation, not a sandbox; JDK/Gradle are
+> absent from this environment, so no real mod has been compiled here. The remaining
+> components below — tree-sitter/API catalog, coder agent, containerized builds and the
+> automated fix loop, runtime, vision, memory, and interfaces — remain planned. See
 > [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
@@ -201,6 +205,47 @@ existing version/loader-aware knowledge base and reports whether symbol names ap
 cited passages; that is supporting evidence, not compilation. Tree-sitter parsing, a
 versioned API catalog, and autonomous code generation remain planned.
 
+#### 4.1.4 Implemented safe-build foundation (Phase 3)
+
+| Module | Responsibility |
+|---|---|
+| `mcai.build.models` | Build environment, Java/Gradle tool info, diagnostics, reports, and JSON/Markdown serialization. |
+| `mcai.build.environment` | Java/JDK and Gradle wrapper detection, Forge 1.20.1 / NeoForge 1.21.1 Java requirements, missing loader dependencies, and compatibility warnings. |
+| `mcai.build.tasks` | Explicit Gradle task allowlist, destructive-task approval rule, and safe argument construction. |
+| `mcai.build.diagnostics` | Java/Kotlin compiler and Gradle failure parsing, project-relative source locations, source excerpts, and correction suggestions. |
+| `mcai.build.redaction` | Secret-like assignment masking and configured secret-value redaction before logs/reports are stored. |
+| `mcai.build.service` | Project-confined execution through `SafeCommandRunner`, wrapper preference, timeout/output limits, `.mcai/build/runs/` retention, and latest-report loading. |
+| `mcai.build.research` | Optional cited knowledge-base lookup for build diagnostics. |
+| `mcai.build.cli` | `mcai build inspect/setup/run/clean/report`. |
+
+```mermaid
+flowchart LR
+    P[Selected --project root] --> E[Detect Java + Gradle + loader]
+    E -->|errors| X[Refuse build with explanation]
+    E --> T[Allowlisted task set]
+    T --> R[SafeCommandRunner]
+    R --> L[Redacted stdout/stderr logs]
+    R --> D[Structured diagnostics]
+    L --> J[report.json + report.md]
+    D --> J
+    J --> O[build report / optional cited research]
+    T -->|clean| A[--approve required]
+```
+
+`mcai build run` constructs the Gradle command itself: the project wrapper when
+executable, otherwise `gradle` from `PATH`, plus `--no-daemon` and only optional
+`--offline`/`--stacktrace` flags. Task names must be in the allowlist; `runClient` and
+`runServer` are intentionally excluded because Minecraft launching is a later phase.
+The command is executed by the existing deny-by-default runner with the selected project
+as its working directory. It is a guardrail, not a container sandbox.
+
+A build is reported as successful only when Gradle exits `0`, does not time out, and
+prints `BUILD SUCCESSFUL`. Output is redacted before analysis and storage. Reports are
+retained under `.mcai/build/runs/<UTC timestamp>/` with `stdout.log`, `stderr.log`,
+`report.json`, and `report.md`. `mcai build setup` writes only
+`.mcai/build/environment.json`; it does not edit project configuration. `mcai build
+clean` requires `--approve`.
+
 ### 4.2 Agent roles
 
 Each agent has a narrow responsibility and a scoped context window. The orchestrator
@@ -263,14 +308,17 @@ outputs, duration, and cost.
 
 #### Build tool
 
-- **Toolchain:** Gradle wrapper per project; ModDevGradle for NeoForge and ForgeGradle
-  for older Forge targets. JDK version is pinned per Minecraft version (for example,
-  Java 17 for 1.20.1 and Java 21 for 1.21+).
+- **Implemented foundation:** Java/JDK and Gradle wrapper detection, Forge 1.20.1 and
+  NeoForge 1.21.1 Java checks, explicit task allowlist, safe-runner execution, redacted
+  logs, retained reports, and structured compiler/Gradle diagnostics. The project
+  wrapper is preferred; `gradle` from `PATH` is the reported fallback.
+- **Toolchain to add:** container image with pinned JDK and Gradle; ModDevGradle for
+  NeoForge and ForgeGradle for older Forge targets. JDK version is pinned per Minecraft
+  version (for example, Java 17 for 1.20.1 and Java 21 for 1.21+).
 - **Dependencies:** pinned versions and a shared read-only Gradle cache for
   reproducibility and speed.
-- **Diagnostics:** compiler and Gradle output are parsed into structured errors
-  (file, line, symbol, message) that the Coder can act on.
-- **Loop:** build → parse → fix → rebuild, bounded by attempt and time budgets.
+- **Remaining loop:** build → parse → fix → rebuild, bounded by attempt and time
+  budgets. The automated fix loop and containerized build execution are planned.
 
 #### Minecraft runtime
 
@@ -442,7 +490,11 @@ allowlists, bounded downloads, per-host rate limiting, response caching,
 environment-only GitHub tokens, and treating fetched content as data. Phase 1b adds
 embedding-provider keys read only from a configured environment variable (never stored
 or logged), bounded embedding responses, and an extractive composer that treats
-retrieved text as data and never executes it. Container isolation and egress proxy
+retrieved text as data and never executes it. Phase 3 adds build-specific guardrails:
+explicit task allowlists, project-confined execution, wrapper preference, approval for
+`clean`, redacted build logs/reports, and conservative success confirmation. It does
+not add container isolation; that remains required for real untrusted builds. Container
+isolation and egress proxy
 enforcement remain planned.
 
 ## 8. Observability

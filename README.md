@@ -4,15 +4,20 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: Phase 2 code-intelligence foundation complete.**
+> **Status: Phase 3 safe-build foundation complete.**
 > The system has a version-aware knowledge base with FTS5 plus hybrid vector retrieval,
-> deterministic `mcai research`, grounded `mcai ask`, and a Phase 2 project/code layer.
-> `mcai project inspect/index` detects Gradle/Java projects, Forge/NeoForge versions,
-> dependencies, mod metadata, Java symbols, and source relationships. `mcai code
-> explain/search/diff/apply/rollback` navigates source and applies path-confined,
-> operator-approved edits with unified diffs and backups. **No autonomous Minecraft
-> capability is implemented yet** — code generation, building, world launching, vision,
-> and memory remain planned. See [`docs/development-plan.md`](docs/development-plan.md).
+> deterministic `mcai research`, grounded `mcai ask`, a Phase 2 project/code layer, and
+> a Phase 3 build layer. `mcai project inspect/index` detects Gradle/Java projects,
+> Forge/NeoForge versions, dependencies, mod metadata, Java symbols, and source
+> relationships. `mcai code explain/search/diff/apply/rollback` navigates source and
+> applies path-confined, operator-approved edits with unified diffs and backups.
+> `mcai build inspect/setup/run/clean/report` detects Java/Gradle/loader compatibility,
+> runs only allowlisted Gradle tasks through the safe runner, retains logs and reports,
+> and extracts compiler/Gradle diagnostics. **No autonomous Minecraft capability is
+> implemented yet** — code generation, the automated fix loop, world launching, vision,
+> and memory remain planned. The build layer has not yet compiled a real Forge/NeoForge
+> mod in this environment because JDK/Gradle are not installed here. See
+> [`docs/development-plan.md`](docs/development-plan.md).
 
 ---
 
@@ -33,7 +38,7 @@ Implemented and tested:
 
 - Python package `mcai` with a CLI (`mcai version`, `mcai config ...`, `mcai run ...`,
   `mcai knowledge ...`, `mcai research ...`, `mcai ask ...`, `mcai project ...`,
-  `mcai code ...`).
+  `mcai code ...`, `mcai build ...`).
 - Configuration from defaults, TOML, and `MCAI_*` environment variables.
 - Structured JSON/text logging with context binding and secret redaction.
 - Deny-by-default command runner: allowlist, no shell, timeouts, bounded output,
@@ -64,20 +69,34 @@ Implemented and tested:
 - `mcai code diff/apply/rollback` are confined to an explicit `--project` root. `apply`
   shows a unified diff, requires `--approve`, writes atomically, and stores a backup
   under `.mcai/backups`; rollback restores or removes the changed file.
+- `mcai build inspect` detects Java/JDK and Gradle wrapper versions, Forge 1.20.1 and
+  NeoForge 1.21.1 targets, Groovy/Kotlin build files, missing loader dependencies, and
+  Java compatibility (Java 17 for Forge 1.20.1; Java 21 for NeoForge 1.21.1).
+- `mcai build setup` writes only local `.mcai/build/environment.json` metadata; it does
+  not edit project configuration. `mcai build run` executes only allowlisted Gradle
+  tasks through the existing deny-by-default runner, uses the project wrapper when
+  available, and applies timeouts and output limits. `mcai build clean` requires
+  `--approve`. Logs and JSON/Markdown reports are retained under `.mcai/build/runs/`.
+- `mcai build report` parses Java compiler errors, missing dependencies, Java
+  compatibility failures, and Gradle configuration failures, maps source files and
+  line numbers inside the project, and can attach cited knowledge-base research.
+  Success is reported only when Gradle exits 0 and prints `BUILD SUCCESSFUL`.
 - Query-aware ranking for research questions: authority, intent/title match,
   answerability, required-concept coverage, and boilerplate/code penalties.
 - Real source connectors for documentation pages, GitHub source, YouTube transcripts,
   and local files, with domain allowlists, caching, rate limits, and bounded downloads.
 - A real seed corpus of 52 sources → 52 documents → 677 chunks (retrieved 2026-12-11).
 - 677 offline local-hash vectors built locally (schema v2; the database is gitignored).
-- 268 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- 301 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
 **Not implemented yet:** live validation of a neural embedding provider, automatic
 source discovery, tree-sitter parsing and a versioned Forge/NeoForge API catalog, an
-autonomous code-generation agent, Gradle builds, Minecraft world launching, screenshots
-and vision analysis, autonomous iteration, memory, and the mobile interface. The
-`mcai code` commands are operator-driven inspection/editing tools; they do not generate
-or execute Java.
+autonomous code-generation agent, an automated build/fix loop, Minecraft world
+launching, screenshots and vision analysis, autonomous iteration, memory, and the
+mobile interface. The `mcai code` commands are operator-driven inspection/editing
+tools; they do not generate Java. The `mcai build` commands are an operator-driven
+safe build foundation; they have not compiled a real mod in this environment, and the
+bundled fixtures are metadata/source samples, not runnable mods.
 
 ## Quick start
 
@@ -112,6 +131,13 @@ mcai code diff --project /path/to/project \
   --file src/main/java/com/example/ExampleMod.java --content-file replacement.txt
 mcai code apply --project /path/to/project \
   --file src/main/java/com/example/ExampleMod.java --content-file replacement.txt --approve
+
+# Inspect the build environment and run only allowlisted Gradle tasks.
+mcai build inspect --project /path/to/project
+mcai build setup --project /path/to/project
+mcai build run --project /path/to/project --task compileJava
+mcai build report --project /path/to/project
+mcai build report --project /path/to/project --research
 ```
 
 `mcai ask` uses the configured LLM when `[llm].provider = "openai"` and the key is in
@@ -222,8 +248,10 @@ Key planned components:
   explains symbols with optional cited research, and applies path-confined,
   operator-approved edits with diffs and backups. A versioned API catalog and autonomous
   coder agent remain planned.
-- **Build and runtime tools** — compile with Gradle and launch headless Minecraft
-  (Xvfb + software rendering) inside containers.
+- **Build tools** — inspect Java/Gradle compatibility and run allowlisted Gradle tasks
+  with retained logs, structured diagnostics, and no shell. Full template compilation
+  and the automated fix loop remain planned; the runtime still launches headless
+  Minecraft (Xvfb + software rendering) inside containers later.
 - **Vision analysis** — captures screenshots and compares rendered terrain against
   expectations and reference images.
 - **Memory** — records every experiment (config, diff, logs, screenshots, outcome) so
@@ -252,7 +280,8 @@ minecraft-ai-engineer/
 │   ├── execution/            # Policy and safe command runner
 │   ├── knowledge/            # Version-aware research and FTS5 storage
 │   ├── llm/                  # Provider interface, OpenAI-compatible client, grounded answers
-│   └── project/              # Gradle detection, Java parser/index, safe edits, code CLI
+│   ├── project/              # Gradle detection, Java parser/index, safe edits, code CLI
+│   └── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -279,8 +308,8 @@ minecraft-ai-engineer/
 | 1b | Hybrid retrieval and cited research assistant | Complete (offline vectors; optional neural provider) |
 | 1c | Research-quality hardening | Complete |
 | 1d | Grounded answer generation (`mcai ask`) | Complete (optional LLM; extractive fallback) |
-| 2 | Code understanding and safe editing | In progress (inspection, indexing, safe edit foundation) |
-| 3 | Build and compile loop (Forge/NeoForge) | Planned |
+| 2 | Code understanding and safe editing | Complete (foundation; tree-sitter/API catalog remain planned) |
+| 3 | Build and compile loop (Forge/NeoForge) | In progress (safe inspect/run/diagnose/report foundation; real template compile and fix loop planned) |
 | 4 | Headless Minecraft runtime and screenshots | Planned |
 | 5 | Vision analysis and terrain diagnosis | Planned |
 | 6 | Autonomous experiment loop and memory | Planned |
@@ -293,8 +322,9 @@ Detailed deliverables, acceptance criteria, and risks are in
 
 - **Verify, don't assume.** Every claim about generated code is backed by a build, a
   test world, or a screenshot.
-- **Isolate everything.** Builds and Minecraft runs happen in disposable containers
-  with strict resource and network limits.
+- **Isolate everything.** Production builds and Minecraft runs are designed for
+  disposable containers with strict resource and network limits. The Phase 3 build
+  runner is a guardrail for trusted projects, not a sandbox, until container images exist.
 - **Remember everything useful.** Experiments are recorded so the system does not
   repeat known failures.
 - **Human in the loop where it matters.** Expensive or destructive actions require

@@ -6,7 +6,7 @@ log_format = "json"
 
 [execution]
 # Deny-by-default: every command is rejected until an executable is listed here.
-allowed_executables = ["java", "gradle", "git"]
+allowed_executables = ["java", "gradle", "gradlew", "git"]
 denied_executables = [
   "bash", "sh", "zsh", "fish",
   "sudo", "su",

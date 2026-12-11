@@ -41,3 +41,7 @@ class GroundingError(LLMError):
 
 class ProjectError(McaiError):
     """Raised when a project cannot be inspected or safely edited."""
+
+
+class BuildError(McaiError):
+    """Raised when a build cannot be configured, executed, or reported safely."""

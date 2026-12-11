@@ -1,14 +1,17 @@
 # Development Plan
 
-> **Status: Phase 2 code-intelligence foundation complete.** The control plane,
-> version-aware knowledge base, replaceable embedding providers, hybrid retrieval,
-> query-aware ranking, cited `mcai research`, grounded `mcai ask`, and a project/code
-> layer are implemented. Phase 2 adds Gradle/Java project detection, Forge/NeoForge
-> version and dependency reading, structural Java parsing/indexing, symbol explanation
-> with optional cited research, and path-confined edits with diffs, approval, backups,
-> and rollback. The parser is navigation-grade, not tree-sitter or a compiler front end.
-> The default LLM provider is `none`, so basic answers need no model or paid key.
-> Tree-sitter/API-catalog/coder-agent work, builds, runtime, vision, memory, and
+> **Status: Phase 3 safe-build foundation complete.** The control plane, version-aware
+> knowledge base, replaceable embedding providers, hybrid retrieval, query-aware
+> ranking, cited `mcai research`, grounded `mcai ask`, a project/code layer, and a safe
+> build layer are implemented. Phase 3 adds Java/JDK and Gradle wrapper detection,
+> Forge 1.20.1 / NeoForge 1.21.1 Java checks, missing-dependency reporting, an explicit
+> Gradle task allowlist, safe-runner execution with timeouts and output limits, retained
+> redacted logs/reports, structured compiler/Gradle diagnostics, and optional cited
+> research for failures. The parser is navigation-grade, not tree-sitter or a compiler
+> front end. The build layer is a host-runner foundation, not a container sandbox;
+> JDK/Gradle are absent here, so no real mod has been compiled. The default LLM provider
+> is `none`, so basic answers need no model or paid key. Tree-sitter/API-catalog/coder
+> agent, containerized builds, the automated fix loop, runtime, vision, memory, and
 > autonomy remain **Planned** unless the status table says otherwise. Update this table
 > whenever a capability moves from planned to scaffolded to implemented.
 
@@ -39,7 +42,7 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `268 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `301 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
@@ -60,8 +63,15 @@ The system is operated primarily from a mobile phone.
 | Code | Path-confined diffs, approved writes, backups, rollback | Implemented | `src/mcai/project/editing.py`, `tests/test_project_editing.py` |
 | Code | Tree-sitter parsing and versioned Forge/NeoForge API catalog | Planned | — |
 | Code | Autonomous coder agent and post-edit syntax validation | Planned | — |
-| Build | Gradle build with structured diagnostics | Planned | — |
-| Build | Automated fix loop | Planned | — |
+| Build | Java/JDK and Gradle wrapper detection, Java compatibility, missing dependencies | Implemented | `src/mcai/build/environment.py`, `tests/test_build_environment.py` |
+| Build | Explicit Gradle task allowlist and safe-runner execution | Implemented | `src/mcai/build/tasks.py`, `service.py`, `tests/test_build_service.py` |
+| Build | Retained redacted logs/reports and latest-report loading | Implemented | `src/mcai/build/service.py`, `models.py`, `tests/test_build_service.py` |
+| Build | Structured Java/Gradle diagnostics with source locations | Implemented | `src/mcai/build/diagnostics.py`, `tests/test_build_diagnostics.py` |
+| Build | Cited research for build diagnostics | Implemented | `src/mcai/build/research.py`, `tests/test_build_cli.py` |
+| Build | `mcai build inspect/setup/run/clean/report` | Implemented | `src/mcai/build/cli.py`, `tests/test_build_cli.py` |
+| Build | Containerized build image and egress-controlled execution | Planned | — |
+| Build | Real Forge/NeoForge template compilation in CI | Planned | No JDK/Gradle installed here; fixtures are samples |
+| Build | Automated build → fix → rebuild loop | Planned | — |
 | Runtime | Dedicated server worldgen harness | Planned | — |
 | Runtime | Headless client + screenshot capture | Planned | — |
 | Vision | Screenshot analysis and reference diff | Planned | — |
@@ -107,7 +117,7 @@ Acceptance criteria:
   controls are covered by tests.
 - No secrets are stored in configuration or emitted in logs.
 
-Status: **Complete** (268 local tests pass; GitHub Actions CI is green on Python 3.12
+Status: **Complete** (301 local tests pass; GitHub Actions CI is green on Python 3.12
 and 3.13).
 
 ### Phase 1/1b — Knowledge ingestion, hybrid retrieval, and cited research (complete)
@@ -159,7 +169,7 @@ Acceptance criteria:
   work with no key; remote embeddings are optional.
 
 Evidence:
-- 268 tests pass locally (`python -m pytest -q`).
+- 301 tests pass locally (`python -m pytest -q`).
 - Real corpus: 52 stored sources → 52 documents → 677 chunks; 677 `local-hash` vectors
   in the local schema-v2 database.
 - Real research checks: 1.21.1 NeoForge and 1.20.1 Forge queries returned loader-correct
@@ -324,24 +334,54 @@ Acceptance criteria:
 
 Risks: API version mismatch, large repos. Mitigation: pinned catalogs, scoped context.
 
-### Phase 3 — Build and compile loop
+### Phase 3 — Build and compile loop (foundation complete)
 
 **Goal:** compile generated mods reliably and turn errors into fixes.
 
-Deliverables:
-- Sandbox image with pinned JDK and Gradle.
-- ModDevGradle/ForgeGradle project templates.
-- Structured parsing of compiler and Gradle diagnostics.
-- Bounded build → fix → rebuild loop.
-- Shared dependency cache for speed and reproducibility.
+Implemented foundation:
+- Java/JDK and Gradle wrapper detection without running Gradle for inspection.
+- Forge 1.20.1 (Java 17) and NeoForge 1.21.1 (Java 21) compatibility checks.
+- Groovy/Kotlin build-file detection through the project layer.
+- Missing loader/Minecraft dependency reporting plus local Gradle-cache warnings.
+- Explicit Gradle task allowlist; `runClient`/`runServer` are excluded because
+  Minecraft launching belongs to Phase 4.
+- Safe-runner execution with project confinement, timeout, output limits, and
+  environment filtering; the project wrapper is preferred.
+- `mcai build inspect/setup/run/clean/report`; `clean` requires `--approve` and
+  `setup` writes only `.mcai/build/environment.json`.
+- Redacted stdout/stderr logs, `report.json`, and `report.md` under
+  `.mcai/build/runs/`.
+- Structured Java compiler, missing-dependency, Java-compatibility, and Gradle
+  configuration diagnostics with project-relative file/line locations and suggestions.
+- Optional `mcai build report --research` citations from the existing knowledge base.
+- Success is reported only when Gradle exits `0` and prints `BUILD SUCCESSFUL`.
+
+Verified:
+- 301 tests pass locally, including Java compatibility, task restrictions, timeouts,
+  output limits, failed/successful builds, path confinement, secret redaction, reports,
+  and CLI behavior.
+- Tests use controlled fake Gradle wrappers; they do not claim a real mod compiled.
+- The Forge/NeoForge fixtures remain metadata/source samples, not runnable mods.
+
+Remaining:
+- Container image with pinned JDK/Gradle and egress control.
+- Real ForgeGradle/ModDevGradle template compilation from a clean cache.
+- Automated build → fix → rebuild loop with attempt/time budgets.
+- Containerized diagnostics and artifact retention.
 
 Acceptance criteria:
-- A minimal template mod compiles from a clean cache.
-- Common compile errors produce actionable structured diagnostics.
-- Builds are reproducible with pinned versions.
+- A minimal template mod compiles from a clean cache. **Not yet verified here.**
+- Common compile errors produce actionable structured diagnostics. **Implemented and
+  tested against controlled compiler output; real compiler validation remains.**
+- Builds are reproducible with pinned versions. **Planned:** wrapper detection exists;
+  the pinned container/cache is not implemented.
 
-Risks: dependency availability, toolchain mismatch. Mitigation: pinned versions,
-pre-warmed cache, egress allowlist.
+Status: **Phase 3 foundation complete. Real compilation, container isolation, and the
+automated fix loop remain planned.** The build runner is a guardrail, not a sandbox.
+
+Risks: dependency availability, toolchain mismatch, arbitrary Gradle build logic.
+Mitigation: pinned container/cache, task allowlist, explicit approval for destructive
+tasks, redaction, conservative success confirmation.
 
 ### Phase 4 — Runtime and screenshots
 
@@ -427,7 +467,7 @@ disclosure, concise summaries, durable job state.
 | **M0 — Foundation** | Docs complete; control-plane utilities, tests, and CI in place; no mod present. |
 | **M1 — Grounded research** | Cited, version-aware retrieval and grounded `mcai ask` answers work with an optional LLM and extractive fallback. |
 | **M2 — Safe editing** | Structural understanding and validated edits work. |
-| **M3 — Compiling mods** | Template mods compile reproducibly in a sandbox. |
+| **M3 — Compiling mods** | Template mods compile reproducibly in a sandbox. **In progress:** safe build foundation; containerized compile not yet verified. |
 | **M4 — Runtime evidence** | Headless world launches and screenshots are captured. |
 | **M5 — Terrain diagnosis** | Injected defects are detected and explained. |
 | **M6 — Autonomous loop** | End-to-end terrain task completes within budget and is remembered. |
@@ -445,13 +485,15 @@ disclosure, concise summaries, durable job state.
 - **External access:** artifact hosts and documentation sites via an allowlisted proxy.
 
 Current environment gaps: no JDK or Gradle installed; no sandbox images; no
-PostgreSQL/queue; no model integrations. A local SQLite knowledge database exists and
+PostgreSQL/queue; no model integrations. The Phase 3 build commands are tested with
+controlled fake wrappers and have not compiled a real mod here. A local SQLite knowledge database exists and
 is gitignored; the curated catalog and provenance manifest are committed. The Phase 0
 and Phase 1 utilities do not depend on the missing services.
 
 ## 7. Testing strategy
 
-- **Unit tests** for parsers, diagnostics, memory retrieval, and quota logic.
+- **Unit tests** for parsers, diagnostics, build environment checks, task restrictions,
+  build reports, memory retrieval, and quota logic.
 - **Integration tests** that build a template mod in a container.
 - **Runtime tests** that generate a fixed-seed world and assert on world data.
 - **Visual regression tests** comparing screenshots against baselines.

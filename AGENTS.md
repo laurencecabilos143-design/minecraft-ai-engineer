@@ -22,15 +22,25 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: code understanding and safe editing foundation (Phase 2)
+## 2. Current phase: safe Gradle build foundation (Phase 3)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
 a version-aware knowledge/research system (`src/mcai/knowledge/`), grounded answer
-generation (`src/mcai/llm/`), and a Phase 2 code-intelligence foundation
-(`src/mcai/project/`). The code layer detects Gradle/Java projects, reads Forge/NeoForge
-versions and dependencies, parses Java structure without a compiler, indexes symbols and
-relationships, explains/search targets, and applies path-confined edits with unified
-diffs, backups, rollback, and explicit `--approve`.
+generation (`src/mcai/llm/`), a Phase 2 code-intelligence foundation
+(`src/mcai/project/`), and a Phase 3 safe-build foundation (`src/mcai/build/`). The
+code layer detects Gradle/Java projects, reads Forge/NeoForge versions and dependencies,
+parses Java structure without a compiler, indexes symbols and relationships,
+explains/search targets, and applies path-confined edits with unified diffs, backups,
+rollback, and explicit `--approve`.
+
+The build layer detects Java/JDK and Gradle wrapper versions, checks Forge 1.20.1 and
+NeoForge 1.21.1 Java requirements, reports missing loader dependencies, runs only an
+explicit allowlist of Gradle tasks through the safe command runner, uses the project
+wrapper when available, retains redacted logs and JSON/Markdown reports under
+`.mcai/build/`, and extracts Java/Gradle diagnostics with project-relative file and line
+locations. `mcai build report --research` can attach cited knowledge-base passages.
+`mcai build clean` requires `--approve`; `mcai build setup` writes only local metadata
+and never edits project configuration.
 
 The Java parser is a dependency-free structural parser, not a full compiler front end
 and not tree-sitter. It masks comments/literals and extracts packages, imports, types,
@@ -43,10 +53,16 @@ through the OpenAI-compatible `/embeddings` interface, but its semantic quality 
 been exercised in this repository. The default LLM provider is `none`; no live hosted
 or local model has been quality-tested here.
 
+The build layer is an operator-triggered foundation, not an autonomous loop. It has
+been tested with controlled fake Gradle wrappers; JDK/Gradle are absent from this
+development environment, so it has **not** compiled a real Forge/NeoForge mod. The
+bundled Forge/NeoForge fixtures are metadata/source samples, not runnable mods.
+
 **No autonomous Minecraft capability is implemented.** There is no code generation,
-build loop, runtime, vision, or memory yet. Never describe a planned capability as if
-it already works. `mcai ask` is a grounded research assistant; `mcai project` and
-`mcai code` are inspection/editing tools, not an autonomous coding agent.
+automated build/fix loop, Minecraft runtime, vision, or memory yet. Never describe a
+planned capability as if it already works. `mcai ask` is a grounded research assistant;
+`mcai project`, `mcai code`, and `mcai build` are operator-driven tools, not an
+autonomous coding agent.
 
 When reporting status, always separate:
 
@@ -84,7 +100,12 @@ Keep the status table in [`docs/development-plan.md`](docs/development-plan.md) 
 
 ## 5. Safety and sandbox policy
 
-All builds and Minecraft runs must happen in isolated containers, never on the host.
+All production or untrusted builds and Minecraft runs must happen in isolated
+containers. The Phase 3 `mcai build run` command is a guardrailed, operator-triggered
+foundation for trusted projects; it uses the safe command runner but is **not** a
+sandbox. Container isolation and egress control remain required before running
+untrusted projects or claiming production-safe builds. Do not run arbitrary
+third-party Gradle build scripts from an untrusted source.
 
 - Network egress is allowlisted (Maven Central, NeoForged/Mojang artifact hosts,
   GitHub, documentation sites). No open internet from build/runtime containers.
@@ -128,13 +149,14 @@ minecraft-ai-engineer/
 │   ├── development-plan.md   # Phased build plan, milestones, status
 │   └── installation.md       # Install, configure, and use the control plane
 ├── src/mcai/
-│   ├── cli.py                # CLI: version, config, run, knowledge, research, ask, project, code
+│   ├── cli.py                # CLI: version, config, run, knowledge, research, ask, project, code, build
 │   ├── config/               # Settings, TOML/env loading, validation, secrets
 │   ├── logging/              # JSON/text structured logging, context, redaction
 │   ├── execution/            # Policy enforcement and bounded command runner
 │   ├── knowledge/            # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
 │   ├── llm/                  # Provider interface, OpenAI-compatible client, grounded generation
-│   └── project/              # Gradle detection, Java parser/index, safe diffs/edits, code CLI
+│   ├── project/              # Gradle detection, Java parser/index, safe diffs/edits, code CLI
+│   └── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -181,12 +203,18 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Phase 2 starts with a dependency-free structural Java parser instead of adding tree-sitter immediately | Keeps the standard-library install path and CI simple; the parser is explicitly documented as navigation-grade, not a compiler front end. |
 | 2026-12-11 | Every project/code command requires an explicit `--project` root; edits require `--approve` and create a `.mcai/backups` snapshot | Prevents accidental writes outside the selected project and makes source changes reviewable and reversible from a phone. |
 | 2026-12-11 | Code explanations use the existing deterministic research pipeline and report symbol confirmation against cited passages | Reuses the version/loader-aware knowledge base and avoids inventing API documentation; the symbol check is evidence, not proof of compilation. |
+| 2026-12-11 | Phase 3 build execution uses an explicit task allowlist and the existing safe runner, never a shell | Gradle task names and safe flags are constructed by the tool; no model-generated command string reaches the runner. |
+| 2026-12-11 | `mcai build run` requires an explicit `--project` and uses the project wrapper when executable | Keeps builds scoped to the selected project and reproducible; fallback to `gradle` is reported. |
+| 2026-12-11 | Build logs and reports are redacted and retained under `.mcai/build/runs/` | Preserves evidence for diagnosis while keeping secret-like values out of stored artifacts. |
+| 2026-12-11 | Build success requires Gradle exit 0 and a `BUILD SUCCESSFUL` marker | Prevents a zero exit or partial output from being reported as a successful compile. |
+| 2026-12-11 | `mcai build clean` requires `--approve`; `mcai build setup` writes only local metadata | Preserves the approval boundary for destructive build outputs and avoids unapproved project-config edits. |
+| 2026-12-11 | Phase 3 remains a host-runner foundation until container images exist | The runner is a guardrail, not a sandbox; real untrusted builds must wait for container isolation. |
 
 ## 10. Known gaps
 
-- The control-plane foundation, Phase 1b/1c/1d knowledge/research system, and Phase 2
-  code-intelligence foundation exist and are tested (test count is reported by the
-  latest local run).
+- The control-plane foundation, Phase 1b/1c/1d knowledge/research system, Phase 2
+  code-intelligence foundation, and Phase 3 safe-build foundation exist and are tested
+  (test count is reported by the latest local run).
 - Official Forge/NeoForge docs have no dedicated "create a custom biome" tutorial.
   Custom-biome answers combine the wiki biome JSON schema with loader registry/datagen
   docs and must state that gap rather than imply a complete official recipe.
@@ -200,10 +228,15 @@ Append dated decisions here so future agents understand *why* things are the way
   fully, or understand every Java construct. Tree-sitter parsing and a versioned
   Forge/NeoForge API catalog remain planned.
 - `mcai code explain --research` reports whether symbol names appear in cited passages;
-  that is evidence, not proof that an API exists or compiles. No compiler or runtime
-  check exists yet.
-- No code-generation agent, automatic source discovery, build loop, runtime, vision,
-  memory store, or autonomous model integration yet.
+  that is evidence, not proof that an API exists or compiles. Build diagnostics parse
+  compiler output, but no real compiler or runtime verification exists in this environment.
+- The build layer is a host-runner foundation, not a sandbox. JDK/Gradle are absent
+  here, so no real Forge/NeoForge mod has been compiled; fixtures are metadata/source
+  samples. Containerized builds and egress control remain planned.
+- `mcai build report --research` can attach citations, but diagnostics are heuristic
+  pattern matches, not a compiler front end. No automated fix loop exists.
+- No code-generation agent, automatic source discovery, autonomous build/fix loop,
+  Minecraft runtime, vision, memory store, or autonomous model integration yet.
 - Vector search is brute-force over filtered stored embeddings; a vector index is future
   work for large corpora.
 - The knowledge database is local and gitignored; the curated catalog and provenance

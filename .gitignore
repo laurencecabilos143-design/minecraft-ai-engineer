@@ -21,8 +21,8 @@ htmlcov/
 workspaces/
 data/
 .gradle/
-build/
-out/
+/build/
+/out/
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
 

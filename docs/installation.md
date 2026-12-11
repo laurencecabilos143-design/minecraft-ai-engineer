@@ -1,15 +1,19 @@
 # Installation and Usage
 
-> **Scope:** Phase 2 code-intelligence foundation. The control plane provides
-> configuration, structured logging, safe command execution, a version-aware knowledge
-> base with FTS5 + hybrid vector retrieval, cited `mcai research`, grounded `mcai ask`,
-> and project/code inspection and safe editing. `mcai project inspect/index` detects
-> Gradle/Java projects, Forge/NeoForge versions, dependencies, mod metadata, Java
-> symbols, and relationships. `mcai code explain/search/diff/apply/rollback` navigates
-> source and applies path-confined, explicitly approved edits with diffs and backups.
+> **Scope:** Phase 3 safe-build foundation. The control plane provides configuration,
+> structured logging, safe command execution, a version-aware knowledge base with FTS5
+> + hybrid vector retrieval, cited `mcai research`, grounded `mcai ask`, project/code
+> inspection and safe editing, and safe Gradle build inspection/execution. `mcai project
+> inspect/index` detects Gradle/Java projects, Forge/NeoForge versions, dependencies, mod
+> metadata, Java symbols, and relationships. `mcai code
+> explain/search/diff/apply/rollback` navigates source and applies path-confined,
+> explicitly approved edits with diffs and backups. `mcai build
+> inspect/setup/run/clean/report` checks Java/Gradle compatibility, runs only allowlisted
+> Gradle tasks through the safe runner, retains logs/reports, and extracts diagnostics.
 > The default vector provider is offline feature hashing, not a neural semantic model;
-> the default LLM provider is `none`. The system does **not** generate Java, compile
-> mods, or run Minecraft yet. Those capabilities remain planned; see
+> the default LLM provider is `none`. The system does **not** generate Java, run an
+> autonomous fix loop, or launch Minecraft yet. The build runner is a guardrail, not a
+> container sandbox; real builds should run in an isolated container. See
 > [`development-plan.md`](development-plan.md).
 
 ## Requirements
@@ -25,11 +29,16 @@
 - A grounded LLM provider is optional; its key is read from an environment variable
   named in `[llm]`
 
-Java, Gradle, Docker, and Xvfb/Mesa are **not** required for the Phase 0–2 foundation.
-The project/code commands parse source and build files; they do not compile or run
-them. Java/Gradle will be needed for the build phase, and Xvfb/Mesa for the runtime
-phase. Automatic YouTube fetching additionally needs the optional
-`youtube-transcript-api` package.
+Java and Gradle are **not** required for installation, tests, knowledge commands, or
+`mcai build inspect/setup/report`. They are required for `mcai build run` and `mcai
+build clean`; the commands use the project Gradle wrapper when executable and otherwise
+fall back to `gradle` on `PATH`. Docker is not used by this phase. Xvfb/Mesa are only
+for the future runtime phase. Automatic YouTube fetching additionally needs the
+optional `youtube-transcript-api` package.
+
+The Phase 3 build commands execute project Gradle logic through the safe runner. They
+are not a container sandbox. Run only trusted projects until container isolation is
+implemented, and do not treat a successful build as proof that the mod is correct.
 
 ## Install
 
@@ -123,6 +132,58 @@ mcai code rollback --project /path/to/project \
 escapes are rejected. `apply` writes atomically and stores the previous file under
 `.mcai/backups`. `--create` allows a new file. Use `--json` for machine-readable output.
 
+## Build quick start
+
+Build commands are deny-by-default like `mcai run`: the wrapper or `gradle` must be in
+`execution.allowed_executables`. Add `gradlew` to the example configuration.
+
+```toml
+[execution]
+allowed_executables = ["gradlew", "gradle"]
+timeout_seconds = 300
+max_output_bytes = 2000000
+env_allowlist = ["PATH", "HOME", "LANG", "JAVA_HOME", "GRADLE_USER_HOME"]
+```
+
+```bash
+# Inspect Java/JDK, Gradle wrapper, loader, dependencies, and Java compatibility.
+mcai build inspect --project /path/to/project
+mcai build inspect --project /path/to/project --json
+
+# Write local metadata only; no project configuration is edited.
+mcai build setup --project /path/to/project
+
+# Run only allowlisted tasks. The project wrapper is used when executable.
+mcai build run --project /path/to/project --task compileJava
+mcai build run --project /path/to/project --task build --offline --stacktrace
+mcai build run --project /path/to/project --task compileJava --json
+
+# Clean requires explicit approval because it deletes build outputs.
+mcai build clean --project /path/to/project --approve
+
+# Show the latest retained report; attach cited documentation if a DB exists.
+mcai build report --project /path/to/project
+mcai build report --project /path/to/project --research --db data/knowledge.db
+```
+
+Allowed tasks are `help`, `tasks`, `projects`, `properties`, `dependencies`,
+`buildEnvironment`, `compileJava`, `compileTestJava`, `compileKotlin`,
+`compileTestKotlin`, `processResources`, `processTestResources`, `classes`,
+`testClasses`, `test`, `check`, `assemble`, `jar`, `build`, and `clean`. `runClient`
+and `runServer` are intentionally rejected because Minecraft launching is not part of
+this phase.
+
+Logs and reports are stored under `.mcai/build/runs/<UTC timestamp>/` as `stdout.log`,
+`stderr.log`, `report.json`, and `report.md`. They are gitignored with `.mcai/`.
+Output is redacted for secret-looking assignments and configured secret values before
+storage. A build is reported successful only when Gradle exits `0` and prints
+`BUILD SUCCESSFUL`; a timeout or an unconfirmed zero exit is not success.
+
+`mcai build setup` writes only `.mcai/build/environment.json`. It does not modify
+`build.gradle`, `settings.gradle`, `gradle.properties`, or any other project
+configuration. Do not treat the bundled Forge/NeoForge fixtures as runnable mods; they
+are metadata/source samples.
+
 `bootstrap` fetches the curated catalog (34 source specs, expanded to 52 stored sources
 at the time of writing), stores 52 documents / 677 chunks with URLs and retrieval dates,
 and then builds local embeddings (677 `local-hash` vectors at the time of writing). Use
@@ -156,7 +217,7 @@ log_level = "INFO"
 log_format = "json"        # "json" or "text"
 
 [execution]
-allowed_executables = ["java", "gradle", "git"]
+allowed_executables = ["java", "gradle", "gradlew", "git"]
 denied_executables = ["bash", "sh", "sudo", "rm", "dd", "mkfs", "shutdown", "reboot"]
 timeout_seconds = 120
 max_output_bytes = 1000000
@@ -425,12 +486,19 @@ The connector never invents a transcript.
 | `mcai code diff --project DIR --file F (--content TEXT \| --content-file F) [--create] [--json]` | Preview a unified diff without writing. |
 | `mcai code apply --project DIR --file F (...) --approve [--json]` | Apply an approved change atomically and create a backup. |
 | `mcai code rollback --project DIR --backup DIR --approve [--json]` | Restore or remove the file recorded in a backup. |
+| `mcai build inspect --project DIR [--json]` | Detect Java/JDK, Gradle wrapper, loader, dependencies, and Java compatibility. |
+| `mcai build setup --project DIR [--json]` | Write local `.mcai/build/environment.json` metadata without editing project config. |
+| `mcai build run --project DIR [--task TASK ...] [--timeout S] [--offline] [--stacktrace] [--approve] [--json]` | Run allowlisted Gradle tasks through the safe runner; `clean` requires `--approve`. |
+| `mcai build clean --project DIR --approve [--timeout S] [--offline] [--stacktrace] [--json]` | Run the allowlisted `clean` task with explicit approval. |
+| `mcai build report --project DIR [--run ID] [--research] [--db PATH] [--json]` | Show the latest retained build report; optionally attach cited documentation. |
 
 Exit codes:
 
-- `0` — command succeeded.
+- `0` — command succeeded (for `build`, Gradle exited 0 and printed `BUILD SUCCESSFUL`).
+- `1` — `mcai build` completed but was not confirmed successful, or a retained report
+  describes a failed build.
 - `2` — configuration, policy, project, or approval error.
-- `124` — command timed out.
+- `124` — `mcai run` child timed out.
 - other — the child's exit code (signals map to `128 + signal`).
 
 ## Project layout
@@ -443,7 +511,8 @@ src/mcai/
 ├── execution/        # Policy enforcement and the bounded runner
 ├── knowledge/        # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
 ├── llm/              # Provider interface, OpenAI-compatible client, grounded generation
-└── project/          # Gradle detection, Java parser/index, safe edits, code CLI
+├── project/          # Gradle detection, Java parser/index, safe edits, code CLI
+└── build/            # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
 knowledge/            # Seed manifest and transcript excerpts
 data/                 # Local knowledge DB/cache (gitignored)
 tests/                # pytest suite
@@ -468,7 +537,17 @@ not require internet access or a GitHub token.
 - **`error: no executables are allowed`** — add the executable to
   `execution.allowed_executables`.
 - **`error: working directory is outside the workspace root`** — run with `--cwd`
-  inside the configured `workspace_root`.
+  inside the configured root, or set `execution.workspace_root`.
+- **`error: executable is not in the allowlist: .../gradlew`** — add `gradlew` (and
+  `gradle` for fallback) to `execution.allowed_executables`.
+- **`error: Java N is too old...`** — set `JAVA_HOME` to the required JDK: Java 17 for
+  Forge 1.20.1, Java 21 for NeoForge 1.21.1.
+- **`error: no Gradle wrapper or gradle executable was found`** — add the project
+  wrapper or install Gradle, and allowlist it.
+- **`Build timed out`** — increase `--timeout` or the execution timeout, or run a
+  narrower task such as `compileJava`.
+- **`unconfirmed` build status** — Gradle exited 0 without `BUILD SUCCESSFUL`; inspect
+  the retained logs and report instead of treating it as a pass.
 - **`error: environment variable is not allowed by policy`** — add the variable to
   `execution.env_allowlist`.
 - **A command was killed** — it exceeded `timeout_seconds`; the result reports
