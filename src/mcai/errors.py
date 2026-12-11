@@ -65,3 +65,11 @@ class VisionProviderError(VisionError):
 
 class VisionUnavailable(VisionError):
     """Raised when no usable vision provider is configured."""
+
+
+class ImprovementError(McaiError):
+    """Raised when an improvement plan, proposal, or loop cannot proceed safely."""
+
+
+class ImprovementUnavailable(ImprovementError):
+    """Raised when a required improvement dependency is unavailable."""

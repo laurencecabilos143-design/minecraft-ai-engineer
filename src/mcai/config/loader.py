@@ -12,6 +12,7 @@ from mcai.errors import ConfigError
 from .models import (
     EmbeddingSettings,
     ExecutionPolicy,
+    ImprovementSettings,
     KnowledgeSettings,
     LLMSettings,
     RuntimeSettings,
@@ -25,7 +26,7 @@ DEFAULT_CONFIG_RELATIVE_PATH = Path("config") / "mcai.toml"
 _TOP_LEVEL_KEYS = frozenset(
     {
         "environment", "log_level", "log_format", "execution", "knowledge",
-        "embeddings", "llm", "vision", "runtime",
+        "embeddings", "llm", "vision", "runtime", "improve",
     }
 )
 _EXECUTION_KEYS = frozenset(
@@ -102,6 +103,20 @@ _RUNTIME_KEYS = frozenset(
         "capture_timeout_seconds",
         "capture_interval_seconds",
         "max_screenshots",
+    }
+)
+_IMPROVE_KEYS = frozenset(
+    {
+        "max_iterations",
+        "timeout_seconds",
+        "max_changed_files",
+        "max_change_bytes",
+        "max_context_chars",
+        "max_affected_files",
+        "allow_build_file_changes",
+        "research_limit",
+        "history_limit",
+        "experiment_root",
     }
 )
 _KNOWLEDGE_KEYS = frozenset(
@@ -185,6 +200,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     llm = _section(result, "llm")
     vision = _section(result, "vision")
     runtime = _section(result, "runtime")
+    improve = _section(result, "improve")
 
     for env_name, key in (
         ("MCAI_ENVIRONMENT", "environment"),
@@ -448,12 +464,54 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
             "MCAI_RUNTIME_MAX_SCREENSHOTS", env["MCAI_RUNTIME_MAX_SCREENSHOTS"]
         )
 
+    if "MCAI_IMPROVE_MAX_ITERATIONS" in env:
+        improve["max_iterations"] = _parse_int(
+            "MCAI_IMPROVE_MAX_ITERATIONS", env["MCAI_IMPROVE_MAX_ITERATIONS"]
+        )
+    if "MCAI_IMPROVE_TIMEOUT" in env:
+        improve["timeout_seconds"] = _parse_float(
+            "MCAI_IMPROVE_TIMEOUT", env["MCAI_IMPROVE_TIMEOUT"]
+        )
+    if "MCAI_IMPROVE_MAX_CHANGED_FILES" in env:
+        improve["max_changed_files"] = _parse_int(
+            "MCAI_IMPROVE_MAX_CHANGED_FILES", env["MCAI_IMPROVE_MAX_CHANGED_FILES"]
+        )
+    if "MCAI_IMPROVE_MAX_CHANGE_BYTES" in env:
+        improve["max_change_bytes"] = _parse_int(
+            "MCAI_IMPROVE_MAX_CHANGE_BYTES", env["MCAI_IMPROVE_MAX_CHANGE_BYTES"]
+        )
+    if "MCAI_IMPROVE_MAX_CONTEXT_CHARS" in env:
+        improve["max_context_chars"] = _parse_int(
+            "MCAI_IMPROVE_MAX_CONTEXT_CHARS", env["MCAI_IMPROVE_MAX_CONTEXT_CHARS"]
+        )
+    if "MCAI_IMPROVE_MAX_AFFECTED_FILES" in env:
+        improve["max_affected_files"] = _parse_int(
+            "MCAI_IMPROVE_MAX_AFFECTED_FILES", env["MCAI_IMPROVE_MAX_AFFECTED_FILES"]
+        )
+    if "MCAI_IMPROVE_ALLOW_BUILD_FILES" in env:
+        improve["allow_build_file_changes"] = _parse_bool(
+            "MCAI_IMPROVE_ALLOW_BUILD_FILES", env["MCAI_IMPROVE_ALLOW_BUILD_FILES"]
+        )
+    if "MCAI_IMPROVE_RESEARCH_LIMIT" in env:
+        improve["research_limit"] = _parse_int(
+            "MCAI_IMPROVE_RESEARCH_LIMIT", env["MCAI_IMPROVE_RESEARCH_LIMIT"]
+        )
+    if "MCAI_IMPROVE_HISTORY_LIMIT" in env:
+        improve["history_limit"] = _parse_int(
+            "MCAI_IMPROVE_HISTORY_LIMIT", env["MCAI_IMPROVE_HISTORY_LIMIT"]
+        )
+    if "MCAI_IMPROVE_EXPERIMENT_ROOT" in env:
+        improve["experiment_root"] = _require_non_empty(
+            "MCAI_IMPROVE_EXPERIMENT_ROOT", env["MCAI_IMPROVE_EXPERIMENT_ROOT"]
+        )
+
     result["execution"] = execution
     result["runtime"] = runtime
     result["knowledge"] = knowledge
     result["embeddings"] = embeddings
     result["llm"] = llm
     result["vision"] = vision
+    result["improve"] = improve
     return result
 
 
@@ -503,6 +561,13 @@ def _build_settings(data: dict[str, Any]) -> Settings:
     if unknown_runtime:
         raise ConfigError(
             "unknown runtime config keys: " + ", ".join(sorted(unknown_runtime))
+        )
+
+    improve_raw = _section(data, "improve")
+    unknown_improve = set(improve_raw) - _IMPROVE_KEYS
+    if unknown_improve:
+        raise ConfigError(
+            "unknown improve config keys: " + ", ".join(sorted(unknown_improve))
         )
 
     execution = ExecutionPolicy(
@@ -733,6 +798,41 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         ),
     )
 
+    improve = ImprovementSettings(
+        max_iterations=_as_int(
+            improve_raw.get("max_iterations", 3), "improve.max_iterations"
+        ),
+        timeout_seconds=_as_float(
+            improve_raw.get("timeout_seconds", 1800.0), "improve.timeout_seconds"
+        ),
+        max_changed_files=_as_int(
+            improve_raw.get("max_changed_files", 8), "improve.max_changed_files"
+        ),
+        max_change_bytes=_as_int(
+            improve_raw.get("max_change_bytes", 500_000), "improve.max_change_bytes"
+        ),
+        max_context_chars=_as_int(
+            improve_raw.get("max_context_chars", 30_000), "improve.max_context_chars"
+        ),
+        max_affected_files=_as_int(
+            improve_raw.get("max_affected_files", 20), "improve.max_affected_files"
+        ),
+        allow_build_file_changes=_as_bool(
+            improve_raw.get("allow_build_file_changes", False),
+            "improve.allow_build_file_changes",
+        ),
+        research_limit=_as_int(
+            improve_raw.get("research_limit", 5), "improve.research_limit"
+        ),
+        history_limit=_as_int(
+            improve_raw.get("history_limit", 10), "improve.history_limit"
+        ),
+        experiment_root=_as_path(
+            improve_raw.get("experiment_root", ".mcai/improve"),
+            "improve.experiment_root",
+        ),
+    )
+
     return Settings(
         environment=_as_str(data.get("environment", "development"), "environment"),
         log_level=_as_str(data.get("log_level", "INFO"), "log_level"),
@@ -743,6 +843,7 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         llm=llm,
         vision=vision,
         runtime=runtime,
+        improve=improve,
     )
 
 

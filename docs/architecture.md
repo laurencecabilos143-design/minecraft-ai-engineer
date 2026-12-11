@@ -3,21 +3,24 @@
 > **Status: partially implemented.** The Phase 0 control-plane foundation, the
 > Phase 1b/1c/1d knowledge and research foundation, the Phase 2 code-intelligence
 > foundation, the Phase 3 safe-build foundation, the Phase 4 container-only runtime
-> foundation, the Phase 5 vision-analysis foundation, and the Phase 6 host-execution and
-> screenshot-capture foundation are implemented in `src/mcai/`:
-> real source connectors, SQLite FTS5 +
-> hybrid vector retrieval, replaceable embedding providers, query-aware ranking, cited
-> answers, provenance, version filters, grounded LLM answer generation, Gradle/Java
-> project detection, structural Java parsing/indexing, path-confined approved edits,
-> Java/Gradle compatibility checks, allowlisted Gradle execution through the safe
-> runner, retained logs/reports, structured compiler diagnostics, Java/launch/container
-> inspection, project snapshots outside the source tree, network-isolated container
-> command construction, lifecycle management, conservative evidence reports, image
-> validation, a replaceable image-capable provider, scene/reference reports, and runtime
-> screenshot provenance. Phase 6 adds an approval-gated host backend for a real local
-> Forge/NeoForge project, process identity checks, X11 screenshot capture through
-> `xdotool` plus Minecraft's F2 key, validated screenshot retention, and a handoff from
-> captured files to the Phase 5 vision service.
+> foundation, the Phase 5 vision-analysis foundation, the Phase 6 host-execution and
+> screenshot-capture foundation, and the Phase 7 bounded improvement-engine foundation
+> are implemented in `src/mcai/`: real source connectors, SQLite FTS5 + hybrid vector
+> retrieval, replaceable embedding providers, query-aware ranking, cited answers,
+> provenance, version filters, grounded LLM answer generation, Gradle/Java project
+> detection, structural Java parsing/indexing, path-confined approved edits, Java/Gradle
+> compatibility checks, allowlisted Gradle execution through the safe runner, retained
+> logs/reports, structured compiler diagnostics, Java/launch/container inspection,
+> project snapshots outside the source tree, network-isolated container command
+> construction, lifecycle management, conservative evidence reports, image validation, a
+> replaceable image-capable provider, scene/reference reports, runtime screenshot
+> provenance, and a bounded improvement loop with plan/review/apply/run/status/history/
+> rollback plus local experiment memory. Phase 6 adds an approval-gated host backend for
+> a real local Forge/NeoForge project, process identity checks, X11 screenshot capture
+> through `xdotool` plus Minecraft's F2 key, validated screenshot retention, and a handoff
+> from captured files to the Phase 5 vision service. Phase 7 coordinates those tools but
+> does not add unrestricted autonomy: source writes and builds require `--approve`, and
+> the loop stops at iteration, timeout, missing-dependency, and approval boundaries.
 >
 > The default vector provider is offline lexical feature hashing, not a neural semantic
 > model. The default LLM provider is `none`, so `mcai ask` returns the deterministic
@@ -30,9 +33,11 @@
 > execution is tested with controlled fake wrappers and `xdotool`; no real modded
 > Minecraft client, world, or screenshot has been produced in this environment. Vision
 > tests use mocked providers; no live image model has processed a real Minecraft
-> screenshot. The remaining components below — tree-sitter/API catalog, coder agent,
-> containerized builds and the automated fix loop, live client automation, deterministic
-> terrain metrics, memory, and interfaces — remain planned. See
+> screenshot. The Phase 7 loop has only been exercised with fake LLM/build components
+> and source fixtures; no real terrain task has completed end-to-end. The remaining
+> components below — tree-sitter/API catalog, a proven coder agent, containerized builds,
+> live client automation, deterministic terrain metrics, a full episodic/semantic/
+> procedural memory service, and interfaces — remain planned. See
 > [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
@@ -428,6 +433,65 @@ environment: Java/JDK, Gradle, Xvfb/X11, `xdotool`, a runtime image, and a runna
 project are all absent. A real end-to-end test requires those dependencies and a trusted
 Forge/NeoForge project with a working Gradle wrapper.
 
+#### 4.1.8 Implemented bounded improvement engine (Phase 7)
+
+Phase 7 is a **bounded CLI loop** that coordinates the existing tools. It is not the
+planned distributed orchestrator, and it does not add an unrestricted autonomous agent.
+
+| Module | Responsibility |
+|---|---|
+| `mcai.improve.planner` | Indexes the selected project, extracts loader/version/dependencies/mod IDs, biome/worldgen/tree/registration features, resource candidates, and bounded code excerpts; consults the knowledge base; retrieves similar experiments; writes a structured plan. |
+| `mcai.improve.proposal` | Builds an LLM prompt from the plan, parses a strict JSON proposal, validates path scope and size limits, computes base hashes and unified diffs, and applies a reviewed proposal transactionally. |
+| `mcai.improve.loop` | Runs plan → propose → approval gate → edit → build → diagnostics/research → correction → build → optional visual evaluation → memory, with iteration, timeout, and dependency stop conditions. |
+| `mcai.improve.evaluation` | Loads existing Phase 6 runtime screenshots, calls the Phase 5 vision service, compares optional references, and separates measured image facts from model estimates. |
+| `mcai.improve.repository` | Persists plans, proposals, runs, and experiment records under `.mcai/improve/` inside the selected project, with path confinement, size limits, atomic writes, and secret-like value redaction. |
+| `mcai.improve.cli` | Adds `mcai improve plan/review/apply/run/status/history/rollback`. |
+| `mcai.config` | Adds `ImprovementSettings` and `MCAI_IMPROVE_*` overrides for iteration, timeout, change-size, context, research, history, build-file, and memory-root limits. |
+
+```mermaid
+flowchart LR
+    P[Selected mod project] --> I[Inspect + index]
+    I --> R[Cited research + similar experiments]
+    R --> PL[Plan]
+    PL --> G[LLM proposal]
+    G --> RV[Review: scope, size, diff, base hash]
+    RV -->|no --approve| A[Approval gate]
+    RV -->|--approve| E[ProjectEditor + backups]
+    E --> B[Safe Gradle build]
+    B -->|failure + diagnostics| BR[Research failure]
+    BR --> C[Bounded correction]
+    C --> RV
+    B -->|BUILD SUCCESSFUL| V[Optional Phase 6 screenshots]
+    V --> VA[Phase 5 vision report]
+    B --> M[Experiment record]
+    VA --> M
+    A --> M
+```
+
+Safety properties:
+
+- **Scope:** source changes must be under the project's Java source roots; resources
+  must be under `src/main/resources`; Gradle files are rejected unless
+  `improve.allow_build_file_changes = true`.
+- **No silent overwrite:** review records the base SHA-256 of each file; apply rechecks
+  every hash and refuses if the user changed the file after review.
+- **Transactional writes:** a multi-file apply rolls back every already-written file if
+  a later write fails.
+- **Approval:** `apply` and `run` require `--approve` before any source write or build.
+  Without it, the loop saves an `approval_required` run and experiment.
+- **Bounded:** at most `improve.max_iterations` (1–20) build/correction cycles, an
+  overall timeout, and no unlimited retry loop.
+- **Honest success:** the loop only reports a build success when the existing
+  `BuildService` confirms Gradle's `BUILD SUCCESSFUL` marker. A missing LLM, Gradle, or
+  runtime produces `blocked`, not a fabricated result.
+- **Memory hygiene:** persisted plans omit source-excerpt content and re-read the current
+  files when a later review needs context; run/experiment records redact secret-like
+  values. Proposals still contain the source change needed to apply it and remain inside
+  the project's ignored `.mcai/improve/` directory.
+- **Visual honesty:** Phase 7 does not launch Minecraft. It evaluates only an existing
+  Phase 6 runtime run and marks similarity as a model estimate unless a measurement is
+  recorded.
+
 ### 4.2 Agent roles
 
 Each agent has a narrow responsibility and a scoped context window. The orchestrator
@@ -547,13 +611,16 @@ outputs, duration, and cost.
 
 #### Memory
 
-- **Episodic memory:** immutable records of each experiment (request, diff, build logs,
-  screenshots, metrics, verdict).
+- **Episodic memory (Phase 7 foundation):** JSON/Markdown experiment records under
+  `.mcai/improve/experiments/` link the goal, plan, proposal, changed files, backups,
+  build results, runtime/vision references, problems, and successful/unsuccessful
+  approaches. Plans retrieve similar records by goal terms, loader, and Minecraft
+  version. These records are local and inspectable, not a full memory service.
 - **Semantic memory:** the cited knowledge base plus distilled facts and API notes.
-- **Procedural memory:** reusable playbooks (for example, "add a biome" or "register a
-  tree feature") that encode successful sequences.
-- **Retrieval:** hybrid search weighted by recency and outcome, so prior successes are
-  reused and prior failures are avoided.
+- **Procedural memory (planned):** reusable playbooks (for example, "add a biome" or
+  "register a tree feature") that encode successful sequences.
+- **Retrieval (planned):** hybrid search weighted by recency and outcome, so prior
+  successes are reused and prior failures are avoided automatically.
 
 ### 4.4 Sandbox and runtime isolation
 
@@ -644,6 +711,31 @@ sequenceDiagram
 
 Each iteration is a persisted `run`. The loop stops when acceptance criteria pass, the
 budget is exhausted, or the operator cancels.
+
+### 5.1 Implemented bounded loop (Phase 7)
+
+`mcai improve run` implements a narrower version of this diagram for an **existing**
+project. It does not schedule independent agents or launch Minecraft:
+
+1. **Understand** — index the project and identify loader/version, dependencies, mod IDs,
+   and biome/worldgen/tree/registration features.
+2. **Plan** — retrieve cited knowledge and similar experiments; write a plan with
+   affected files, steps, risks, and verification requirements.
+3. **Propose** — ask a configured LLM for a strict JSON proposal; validate paths and
+   size; compute diffs and base hashes.
+4. **Approve** — stop unless `--approve` is present.
+5. **Edit** — apply transactionally with backups; roll back on any write failure.
+6. **Build** — call the existing `BuildService`; success requires Gradle's
+   `BUILD SUCCESSFUL` marker.
+7. **Correct** — on failure, extract diagnostics, retrieve cited research, generate a
+   bounded correction, and repeat up to `improve.max_iterations`.
+8. **Evaluate** — only when an existing Phase 6 runtime run is supplied, evaluate its
+   screenshots through Phase 5; otherwise record `not_run`.
+9. **Remember** — write run and experiment records under `.mcai/improve/`.
+
+This is a foundation for the planned orchestrator, not a replacement for it. It does not
+yet prove goal achievement, compare multiple plans, run regression suites, or operate
+without an operator-supplied project and approval.
 
 ### Acceptance criteria examples
 

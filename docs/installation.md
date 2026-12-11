@@ -1,11 +1,12 @@
 # Installation and Usage
 
-> **Scope:** Phase 6 host-execution and screenshot-capture foundation. The control plane
+> **Scope:** Phase 7 bounded improvement-engine foundation. The control plane
 > provides configuration, structured logging, safe command execution, a version-aware
 > knowledge base with FTS5 + hybrid vector retrieval, cited `mcai research`, grounded
 > `mcai ask`, project/code inspection and safe editing, safe Gradle build
-> inspection/execution, a container runtime layer, a vision-analysis layer, and an
-> approval-gated host execution/screenshot-capture layer. `mcai project inspect/index`
+> inspection/execution, a container runtime layer, a vision-analysis layer, an
+> approval-gated host execution/screenshot-capture layer, and a bounded improvement
+> engine with local experiment memory. `mcai project inspect/index`
 > detects Gradle/Java projects, Forge/NeoForge versions, dependencies, mod metadata, Java
 > symbols, and relationships. `mcai code explain/search/diff/apply/rollback` navigates
 > source and applies path-confined, explicitly approved edits with diffs and backups.
@@ -18,13 +19,18 @@
 > viewpoint through X11/`xdotool`, and collects evidence. `mcai vision
 > inspect/analyze/compare/report` validates screenshots and reference images, locates
 > runtime evidence, calls a replaceable image-capable provider when configured, separates
-> observations from guesses, and writes structured reports. The default vector provider
-> is offline feature hashing, not a neural semantic model; the default LLM and vision
-> providers are `none`. The system does **not** generate Java or run an autonomous fix
-> loop. No runtime image is bundled, the Docker daemon is unavailable here, and no real
-> Minecraft launch, world generation, or real screenshot has been verified. The host
-> backend is not a sandbox and is disabled by default. No live image model has processed
-> a real screenshot. See [`development-plan.md`](development-plan.md).
+> observations from guesses, and writes structured reports. `mcai improve
+> plan/review/apply/run/status/history/rollback` adds project understanding, cited
+> planning, LLM proposal generation, path-scoped review, approval-gated transactional
+> edits with rollback, a bounded build/correction loop, optional runtime screenshot
+> evaluation, and local experiment records under `.mcai/improve/`. The default vector
+> provider is offline feature hashing, not a neural semantic model; the default LLM and
+> vision providers are `none`. The improvement loop is a bounded foundation, not a
+> validated autonomous engineer: it has only been tested with fake LLM/build components
+> and source fixtures. No runtime image is bundled, the Docker daemon is unavailable
+> here, and no real Minecraft launch, world generation, or real screenshot has been
+> verified. The host backend is not a sandbox and is disabled by default. No live image
+> model has processed a real screenshot. See [`development-plan.md`](development-plan.md).
 
 ## Requirements
 
@@ -369,6 +375,55 @@ and then builds local embeddings (677 `local-hash` vectors at the time of writin
 [`../knowledge/README.md`](../knowledge/README.md) for source types, version rules,
 verification levels, embedding providers, and all commands.
 
+## Improvement quick start
+
+The improvement engine operates on an existing Gradle/Forge/NeoForge project. It never
+creates a mod and never writes outside the selected `--project`.
+
+```bash
+# Understand the project and write a cited plan under .mcai/improve/plans/.
+mcai improve plan --project /path/to/project \
+  --goal "Make the example forest denser with larger trees"
+
+# Ask the configured LLM for a proposal, validate it, and save a review.
+mcai improve review --project /path/to/project \
+  --plan plan-20261211T000000000000Z --generate
+
+# Apply only with explicit approval. A failed multi-file write rolls back.
+mcai improve apply --project /path/to/project \
+  --proposal proposal-20261211T000000000000Z --approve
+
+# Bounded loop: plan -> propose -> edit -> build -> correct -> evaluate -> remember.
+mcai improve run --project /path/to/project \
+  --goal "Make the example forest denser" --approve --max-iterations 2
+
+# Inspect saved state, or restore every backup from an experiment.
+mcai improve status --project /path/to/project
+mcai improve history --project /path/to/project
+mcai improve rollback --project /path/to/project \
+  --run experiment-20261211T000000000000Z --approve
+```
+
+Proposal generation needs `[llm].provider = "openai"` (or another configured
+OpenAI-compatible provider) and its environment key. A real build needs JDK/Gradle and a
+runnable project. Screenshot evaluation is optional and reads an existing Phase 6 runtime
+run with `--runtime-run`; it does not launch Minecraft. If a dependency is missing, the
+run is saved as `blocked` instead of claiming success.
+
+```toml
+[improve]
+max_iterations = 3
+timeout_seconds = 1800
+max_changed_files = 8
+max_change_bytes = 500000
+max_context_chars = 30000
+max_affected_files = 20
+allow_build_file_changes = false
+research_limit = 5
+history_limit = 10
+experiment_root = ".mcai/improve"
+```
+
 ## Configuration
 
 Settings are resolved in this order, with later sources winning:
@@ -531,6 +586,16 @@ screenshots = true
 | `MCAI_VISION_MIN_IMAGE_DIMENSION` | Minimum width and height per image. |
 | `MCAI_VISION_MAX_PROMPT_CHARS` | Maximum additional operator prompt length. |
 | `MCAI_VISION_REPORT_ROOT` | Report output root (default `data/vision`). |
+| `MCAI_IMPROVE_MAX_ITERATIONS` | Maximum build/correction cycles per improvement run (1–20). |
+| `MCAI_IMPROVE_TIMEOUT` | Overall improvement run timeout in seconds. |
+| `MCAI_IMPROVE_MAX_CHANGED_FILES` | Maximum files in one proposal. |
+| `MCAI_IMPROVE_MAX_CHANGE_BYTES` | Maximum total proposal bytes. |
+| `MCAI_IMPROVE_MAX_CONTEXT_CHARS` | Maximum source context sent to the LLM. |
+| `MCAI_IMPROVE_MAX_AFFECTED_FILES` | Maximum affected files listed in a plan. |
+| `MCAI_IMPROVE_ALLOW_BUILD_FILES` | Allow proposals to change Gradle build files. |
+| `MCAI_IMPROVE_RESEARCH_LIMIT` | Maximum cited research passages per plan/failure. |
+| `MCAI_IMPROVE_HISTORY_LIMIT` | Maximum prior experiments retrieved for a plan. |
+| `MCAI_IMPROVE_EXPERIMENT_ROOT` | Experiment/plan/proposal root inside the project. |
 | `MCAI_RUNTIME_ENGINE` | `auto`, `docker`, or `podman`. |
 | `MCAI_RUNTIME_IMAGE_CLIENT` | Client runtime container image. |
 | `MCAI_RUNTIME_IMAGE_SERVER` | Server runtime container image. |
@@ -745,6 +810,13 @@ The connector never invents a transcript.
 | `mcai vision analyze (--image PATH ... \| --runtime-dir DIR \| --project DIR [--run ID]) [--prompt TEXT] [--output PATH] [--json]` | Analyze validated images with a configured vision provider and write a structured report. |
 | `mcai vision compare --reference PATH --generated PATH [--prompt TEXT] [--output PATH] [--json]` | Compare reference and generated-world images; similarity is a model estimate, not a pixel metric. |
 | `mcai vision report [--path PATH] [--json]` | Show the latest saved vision report or a selected report file. |
+| `mcai improve plan --project DIR --goal TEXT [--no-research] [--json]` | Inspect the project, retrieve cited research and similar experiments, and save an improvement plan. |
+| `mcai improve review --project DIR --plan ID (--proposal ID_OR_FILE \| --generate) [--json]` | Generate/validate a proposal against a plan, compute diffs/base hashes, and save the review without writing source. |
+| `mcai improve apply --project DIR --proposal ID --approve [--json]` | Revalidate scope/base hashes and apply a reviewed proposal transactionally with backups and rollback. |
+| `mcai improve run --project DIR --goal TEXT [--approve] [--max-iterations N] [--runtime-run ID] [--json]` | Run the bounded plan/edit/build/correct/evaluate/memory loop; stops at approval or a missing dependency. |
+| `mcai improve status --project DIR [--json]` | Show the latest improvement run. |
+| `mcai improve history --project DIR [--limit N] [--json]` | List recorded experiments. |
+| `mcai improve rollback --project DIR --run EXPERIMENT_ID --approve [--json]` | Restore every backup recorded by an experiment. |
 
 Exit codes:
 
@@ -770,7 +842,8 @@ src/mcai/
 ├── project/          # Gradle detection, Java parser/index, safe edits, code CLI
 ├── build/            # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
 ├── runtime/          # Java/launch inspection, container/host execution, screenshots, evidence, CLI
-└── vision/           # Image validation, provider interface, scene reports, vision CLI
+├── vision/           # Image validation, provider interface, scene reports, vision CLI
+└── improve/          # Planning, proposals, bounded loop, visual evaluation, memory, CLI
 knowledge/            # Seed manifest and transcript excerpts
 data/                 # Local knowledge DB/cache (gitignored)
 tests/                # pytest suite
@@ -792,6 +865,9 @@ Docker/Podman executables and controlled fake Gradle wrappers/`xdotool` scripts 
 exercise the real safe-runner, service, host-process, and screenshot code paths; no real
 Minecraft container or client is launched. Vision tests use synthetic PNG/JPEG fixtures
 and mocked providers; no live image model or real Minecraft screenshot is processed.
+Improvement tests use fixture projects plus fake LLM/build/vision components to exercise
+planning, path/scope/hash validation, transactional apply, rollback, and loop stop
+conditions; no live model or real Gradle build is exercised.
 
 ## Troubleshooting
 

@@ -112,3 +112,17 @@ capture_start_delay_seconds = 15
 capture_timeout_seconds = 90
 capture_interval_seconds = 5
 max_screenshots = 3
+
+[improve]
+# Bounded autonomous improvement. Source writes and builds still require an
+# explicit --approve flag on the CLI; these limits only cap what a run may do.
+max_iterations = 3                 # 1..20 build/correction cycles
+timeout_seconds = 1800             # overall wall-clock budget for one run
+max_changed_files = 8
+max_change_bytes = 500000
+max_context_chars = 30000
+max_affected_files = 20
+allow_build_file_changes = false   # keep Gradle files out of proposals by default
+research_limit = 5
+history_limit = 10
+experiment_root = ".mcai/improve"   # must stay inside the selected project

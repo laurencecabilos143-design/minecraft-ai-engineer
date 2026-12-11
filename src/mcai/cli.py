@@ -14,6 +14,7 @@ from mcai.errors import (
     CommandRejected,
     ConfigError,
     ExecutionError,
+    ImprovementError,
     KnowledgeError,
     ProjectError,
     RuntimeFailure,
@@ -29,6 +30,7 @@ from mcai.knowledge.cli import (
     register_research_subparser,
 )
 from mcai.build.cli import handle_build, register_build_subparser
+from mcai.improve.cli import handle_improve, register_improve_subparser
 from mcai.logging import configure_logging
 from mcai.runtime.cli import handle_runtime, register_runtime_subparser
 from mcai.vision.cli import handle_vision, register_vision_subparser
@@ -107,6 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_build_subparser(subparsers)
     register_runtime_subparser(subparsers)
     register_vision_subparser(subparsers)
+    register_improve_subparser(subparsers)
     return parser
 
 
@@ -195,11 +198,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.subcommand == "vision":
             configure_logging(settings)
             return handle_vision(args, settings)
+        if args.subcommand == "improve":
+            configure_logging(settings)
+            return handle_improve(args, settings)
     except (
         BuildError,
         ConfigError,
         CommandRejected,
         ExecutionError,
+        ImprovementError,
         KnowledgeError,
         ProjectError,
         RuntimeFailure,
