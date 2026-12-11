@@ -55,3 +55,17 @@ timeout_seconds = 30
 batch_size = 32
 hybrid_weight = 0.5
 candidate_limit = 60
+
+[llm]
+# none: use the deterministic extractive answer (default; no key, no cost).
+# openai: any OpenAI-compatible /chat/completions endpoint (local or hosted).
+provider = "none"
+model = "gpt-4o-mini"
+base_url = "https://api.openai.com/v1"
+# The key is read from this environment variable; never put the key in this file.
+api_key_env = "MCAI_LLM_API_KEY"
+timeout_seconds = 60
+max_tokens = 1200
+temperature = 0.2
+max_sources = 8
+max_source_chars = 4000

@@ -11,7 +11,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from mcai.config import Settings
-from mcai.errors import EmbeddingError, KnowledgeError
+from mcai.errors import EmbeddingError, KnowledgeError, LLMError
+from mcai.llm import create_llm_provider
 from mcai.logging import get_logger
 
 from .catalog import filter_catalog
@@ -179,6 +180,58 @@ def register_research_subparser(subparsers: argparse._SubParsersAction) -> None:
     parser.add_argument("--json", action="store_true")
 
 
+def register_ask_subparser(subparsers: argparse._SubParsersAction) -> None:
+    parser = subparsers.add_parser(
+        "ask",
+        help="ask a Minecraft development question with grounded LLM or extractive answers",
+    )
+    parser.add_argument("question", nargs="+")
+    parser.add_argument("--minecraft-version", required=True, dest="minecraft_version")
+    parser.add_argument("--loader", required=True, choices=[item.value for item in Loader])
+    parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--verified-only", action="store_true")
+    parser.add_argument("--fts-only", action="store_true")
+    parser.add_argument(
+        "--extractive",
+        action="store_true",
+        help="skip the LLM and return the deterministic extractive answer",
+    )
+    parser.add_argument("--db", type=Path, default=None)
+    parser.add_argument("--json", action="store_true")
+
+
+def handle_ask(args: argparse.Namespace, settings: Settings) -> int:
+    db_path = args.db or settings.knowledge.database_path
+    try:
+        store = KnowledgeStore(db_path)
+    except Exception as exc:
+        print(f"error: cannot open knowledge database {db_path}: {exc}", file=sys.stderr)
+        return 2
+    try:
+        service = _build_service(store, settings)
+        answer = service.ask(
+            " ".join(args.question),
+            minecraft_version=args.minecraft_version,
+            loader=args.loader,
+            limit=args.limit,
+            strict=args.strict,
+            verified_only=args.verified_only,
+            hybrid=not args.fts_only,
+            use_llm=not args.extractive,
+        )
+        if args.json:
+            print(json.dumps(answer.to_dict(), indent=2, sort_keys=True))
+        else:
+            sys.stdout.write(answer.answer)
+        return 0
+    except (KnowledgeError, ValueError, OSError, sqlite3.Error) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        store.close()
+
+
 def handle_research(args: argparse.Namespace, settings: Settings) -> int:
     db_path = args.db or settings.knowledge.database_path
     try:
@@ -274,6 +327,12 @@ def _build_service(store: KnowledgeStore, settings: Settings) -> ResearchService
     youtube = YouTubeTranscriptConnector()
     file = FileConnector(max_bytes=knowledge.max_download_bytes)
     embedding_provider = create_embedding_provider(settings.embeddings)
+    llm_provider = None
+    llm_error = None
+    try:
+        llm_provider = create_llm_provider(settings.llm)
+    except LLMError as exc:
+        llm_error = str(exc)
     connectors = {
         SourceType.OFFICIAL_DOCS: web,
         SourceType.WIKI: web,
@@ -292,6 +351,12 @@ def _build_service(store: KnowledgeStore, settings: Settings) -> ResearchService
         embedding_batch_size=settings.embeddings.batch_size,
         vector_weight=settings.embeddings.hybrid_weight,
         candidate_limit=settings.embeddings.candidate_limit,
+        llm_provider=llm_provider,
+        llm_error=llm_error,
+        llm_max_sources=settings.llm.max_sources,
+        llm_max_source_chars=settings.llm.max_source_chars,
+        llm_max_tokens=settings.llm.max_tokens,
+        llm_temperature=settings.llm.temperature,
         logger=get_logger("knowledge"),
     )
 

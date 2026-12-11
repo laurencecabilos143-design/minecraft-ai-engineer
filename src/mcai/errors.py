@@ -29,3 +29,11 @@ class ConnectorError(KnowledgeError):
 
 class EmbeddingError(KnowledgeError):
     """Raised when an embedding provider fails or is misconfigured."""
+
+
+class LLMError(KnowledgeError):
+    """Raised when an LLM provider fails or is misconfigured."""
+
+
+class GroundingError(LLMError):
+    """Raised when a generated answer violates grounding rules."""

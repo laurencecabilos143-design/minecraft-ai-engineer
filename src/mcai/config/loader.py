@@ -9,13 +9,22 @@ from typing import Any, Mapping
 
 from mcai.errors import ConfigError
 
-from .models import EmbeddingSettings, ExecutionPolicy, KnowledgeSettings, Settings
+from .models import (
+    EmbeddingSettings,
+    ExecutionPolicy,
+    KnowledgeSettings,
+    LLMSettings,
+    Settings,
+)
 
 ENV_CONFIG_PATH = "MCAI_CONFIG"
 DEFAULT_CONFIG_RELATIVE_PATH = Path("config") / "mcai.toml"
 
 _TOP_LEVEL_KEYS = frozenset(
-    {"environment", "log_level", "log_format", "execution", "knowledge", "embeddings"}
+    {
+        "environment", "log_level", "log_format", "execution", "knowledge",
+        "embeddings", "llm",
+    }
 )
 _EXECUTION_KEYS = frozenset(
     {
@@ -38,6 +47,19 @@ _EMBEDDING_KEYS = frozenset(
         "batch_size",
         "hybrid_weight",
         "candidate_limit",
+    }
+)
+_LLM_KEYS = frozenset(
+    {
+        "provider",
+        "model",
+        "base_url",
+        "api_key_env",
+        "timeout_seconds",
+        "max_tokens",
+        "temperature",
+        "max_sources",
+        "max_source_chars",
     }
 )
 _KNOWLEDGE_KEYS = frozenset(
@@ -118,6 +140,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     execution = _section(result, "execution")
     knowledge = _section(result, "knowledge")
     embeddings = _section(result, "embeddings")
+    llm = _section(result, "llm")
 
     for env_name, key in (
         ("MCAI_ENVIRONMENT", "environment"),
@@ -229,9 +252,37 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
             "MCAI_EMBEDDINGS_CANDIDATE_LIMIT", env["MCAI_EMBEDDINGS_CANDIDATE_LIMIT"]
         )
 
+    if "MCAI_LLM_PROVIDER" in env:
+        llm["provider"] = _require_non_empty("MCAI_LLM_PROVIDER", env["MCAI_LLM_PROVIDER"])
+    if "MCAI_LLM_MODEL" in env:
+        llm["model"] = _require_non_empty("MCAI_LLM_MODEL", env["MCAI_LLM_MODEL"])
+    if "MCAI_LLM_BASE_URL" in env:
+        llm["base_url"] = _require_non_empty("MCAI_LLM_BASE_URL", env["MCAI_LLM_BASE_URL"])
+    if "MCAI_LLM_API_KEY_ENV" in env:
+        llm["api_key_env"] = _require_non_empty(
+            "MCAI_LLM_API_KEY_ENV", env["MCAI_LLM_API_KEY_ENV"]
+        )
+    if "MCAI_LLM_TIMEOUT" in env:
+        llm["timeout_seconds"] = _parse_float("MCAI_LLM_TIMEOUT", env["MCAI_LLM_TIMEOUT"])
+    if "MCAI_LLM_MAX_TOKENS" in env:
+        llm["max_tokens"] = _parse_int("MCAI_LLM_MAX_TOKENS", env["MCAI_LLM_MAX_TOKENS"])
+    if "MCAI_LLM_TEMPERATURE" in env:
+        llm["temperature"] = _parse_float(
+            "MCAI_LLM_TEMPERATURE", env["MCAI_LLM_TEMPERATURE"]
+        )
+    if "MCAI_LLM_MAX_SOURCES" in env:
+        llm["max_sources"] = _parse_int(
+            "MCAI_LLM_MAX_SOURCES", env["MCAI_LLM_MAX_SOURCES"]
+        )
+    if "MCAI_LLM_MAX_SOURCE_CHARS" in env:
+        llm["max_source_chars"] = _parse_int(
+            "MCAI_LLM_MAX_SOURCE_CHARS", env["MCAI_LLM_MAX_SOURCE_CHARS"]
+        )
+
     result["execution"] = execution
     result["knowledge"] = knowledge
     result["embeddings"] = embeddings
+    result["llm"] = llm
     return result
 
 
@@ -263,6 +314,11 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         raise ConfigError(
             "unknown knowledge config keys: " + ", ".join(sorted(unknown_knowledge))
         )
+
+    llm_raw = _section(data, "llm")
+    unknown_llm = set(llm_raw) - _LLM_KEYS
+    if unknown_llm:
+        raise ConfigError("unknown llm config keys: " + ", ".join(sorted(unknown_llm)))
 
     execution = ExecutionPolicy(
         allowed_executables=_as_str_tuple(
@@ -370,6 +426,28 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         ),
     )
 
+    llm = LLMSettings(
+        provider=_as_str(llm_raw.get("provider", "none"), "llm.provider"),
+        model=_as_str(llm_raw.get("model", "gpt-4o-mini"), "llm.model"),
+        base_url=_as_str(
+            llm_raw.get("base_url", "https://api.openai.com/v1"), "llm.base_url"
+        ),
+        api_key_env=_as_str(
+            llm_raw.get("api_key_env", "MCAI_LLM_API_KEY"), "llm.api_key_env"
+        ),
+        timeout_seconds=_as_float(
+            llm_raw.get("timeout_seconds", 60.0), "llm.timeout_seconds"
+        ),
+        max_tokens=_as_int(llm_raw.get("max_tokens", 1200), "llm.max_tokens"),
+        temperature=_as_float(
+            llm_raw.get("temperature", 0.2), "llm.temperature"
+        ),
+        max_sources=_as_int(llm_raw.get("max_sources", 8), "llm.max_sources"),
+        max_source_chars=_as_int(
+            llm_raw.get("max_source_chars", 4000), "llm.max_source_chars"
+        ),
+    )
+
     return Settings(
         environment=_as_str(data.get("environment", "development"), "environment"),
         log_level=_as_str(data.get("log_level", "INFO"), "log_level"),
@@ -377,6 +455,7 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         execution=execution,
         knowledge=knowledge,
         embeddings=embeddings,
+        llm=llm,
     )
 
 

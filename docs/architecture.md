@@ -1,15 +1,16 @@
 # Architecture
 
 > **Status: partially implemented.** The Phase 0 control-plane foundation and the
-> Phase 1b/1c knowledge and cited-research foundation (real source connectors, SQLite
-> FTS5 + hybrid vector retrieval, replaceable embedding providers, query-aware ranking,
-> cited answers, provenance, and version filters) are implemented in `src/mcai/`.
-> Phase 1c hardens research quality: cleaner official pages, loader-aware retrieval,
-> authority/answerability ranking, and rejection of boilerplate, table, and unrelated
-> code text. The default vector provider is offline lexical feature hashing, not a
-> neural semantic model. The autonomous components below — LLM research synthesis, code
-> intelligence, builds, runtime, vision, memory, and interfaces — remain planned. See
-> [`development-plan.md`](development-plan.md) for the build order and live status.
+> Phase 1b/1c/1d knowledge and research foundation are implemented in `src/mcai/`:
+> real source connectors, SQLite FTS5 + hybrid vector retrieval, replaceable embedding
+> providers, query-aware ranking, cited answers, provenance, version filters, and
+> grounded LLM answer generation behind a replaceable provider interface. The default
+> vector provider is offline lexical feature hashing, not a neural semantic model. The
+> default LLM provider is `none`, so `mcai ask` returns the deterministic extractive
+> answer unless an OpenAI-compatible provider and environment key are configured. The
+> autonomous components below — code intelligence, builds, runtime, vision, memory, and
+> interfaces — remain planned. See [`development-plan.md`](development-plan.md) for the
+> build order and live status.
 
 ## 1. Purpose and scope
 
@@ -93,7 +94,7 @@ The runner enforces an allowlist, a denylist that wins, timeouts with process-gr
 kill, bounded output, working-directory confinement, and environment filtering. It is a
 guardrail, not a sandbox; container isolation remains required for real workloads.
 
-#### 4.1.2 Implemented knowledge and cited-research system (Phase 1b/1c)
+#### 4.1.2 Implemented knowledge and research system (Phase 1b/1c/1d)
 
 | Module | Responsibility |
 |---|---|
@@ -109,7 +110,11 @@ guardrail, not a sandbox; container isolation remains required for real workload
 | `mcai.knowledge.research` | Fetch → clean → chunk → store orchestration, embedding backfill, hybrid search, and research orchestration. |
 | `mcai.knowledge.answer` | Deterministic extractive answer composer with sentence scoring, citations, verification labels, conflict warnings, and insufficient-knowledge responses. |
 | `mcai.knowledge.catalog` | Curated real sources with explicit versions and verification levels. |
-| `mcai.knowledge.cli` | `mcai knowledge init/bootstrap/add-*/search/stats/sources/embed` and `mcai research`. |
+| `mcai.llm.base` | Replaceable chat-completion provider interface and message type. |
+| `mcai.llm.openai` | OpenAI-compatible `/chat/completions` provider with bounded responses and in-memory credentials. |
+| `mcai.llm.factory` | Builds the configured provider from `[llm]`; keys come only from the named environment variable. |
+| `mcai.llm.grounded` | Grounded generation prompt, citation/URL validation, source rendering, and extractive fallback. |
+| `mcai.knowledge.cli` | `mcai knowledge init/bootstrap/add-*/search/stats/sources/embed`, `mcai research`, and `mcai ask`. |
 
 Each source stores its URL, retrieval timestamp, content hash, exact Minecraft version,
 version family, loader, and verification level. Searches include exact and same-family
@@ -134,13 +139,27 @@ flowchart LR
     R --> C[Extractive cited composer]
     C --> A[Answer + warnings + sources]
     C --> I[Insufficient-knowledge response]
+    R --> G[Grounded LLM generator]
+    G --> V2[Citation and URL validation]
+    V2 --> A2[LLM answer + sources]
+    V2 -->|invalid or provider failure| C
 ```
 
-The composer never calls a model. Every technical bullet is a retrieved passage with a
-source number; the sources section includes URL, Minecraft version, loader, verification
-level, and retrieval date. Verified material is preferred, community and unverified
-material are capped and labeled, wrong-loader or wrong-version results are dropped
-with a warning, and low passage/title coverage produces a partial-answer warning.
+`mcai research` never calls a model. Every technical bullet is a retrieved passage with
+a source number; the sources section includes URL, Minecraft version, loader,
+verification level, and retrieval date. Verified material is preferred, community and
+unverified material are capped and labeled, wrong-loader or wrong-version results are
+dropped with a warning, and low passage/title coverage produces a partial-answer
+warning.
+
+`mcai ask` uses the same retrieval and safety filtering, then optionally passes numbered
+passages to a chat-completion provider. The prompt requires source-only claims,
+per-claim `[n]` citations, version/loader separation, conflict disclosure, and explicit
+missing-information statements. Generated text is accepted only when every citation
+number exists and every URL in the body belongs to a supplied source. Unknown citations,
+unknown URLs, empty answers, and provider failures fall back to the extractive answer
+with a visible grounding note. Retrieved code is treated as data and is never executed.
+The generated answer is not a substitute for compilation or runtime verification.
 
 ### 4.2 Agent roles
 
@@ -175,7 +194,9 @@ outputs, duration, and cost.
   returns a citation. If embeddings are absent or fail, retrieval falls back to FTS.
 - **Answer composition (implemented):** deterministic extractive `mcai research`
   answers with source numbers, verification sections, version/loader warnings, and an
-  explicit insufficient-knowledge response. LLM synthesis remains planned.
+  explicit insufficient-knowledge response. Grounded `mcai ask` adds an optional
+  OpenAI-compatible LLM path with citation/URL validation and extractive fallback. The
+  default provider is `none`, so no model or paid key is required.
 - **Provenance (implemented):** every stored passage links to its source URL and
   retrieval time; the seed manifest records the real corpus.
 - **Policy:** respect robots/ToS, rate-limit, cache aggressively, and never execute

@@ -1,12 +1,13 @@
 # Installation and Usage
 
-> **Scope:** Phase 1c knowledge and cited-research foundation. The control plane
+> **Scope:** Phase 1d knowledge and grounded-research foundation. The control plane
 > provides configuration, structured logging, safe command execution, a version-aware
-> knowledge base with FTS5 + hybrid vector retrieval, query-aware ranking, and a cited
-> `mcai research` command. The default vector provider is offline feature hashing, not a
-> neural semantic model; answers are extractive and do not call an LLM. It does **not** write,
-> build, or run Minecraft mods yet. Those capabilities remain planned; see
-> [`development-plan.md`](development-plan.md).
+> knowledge base with FTS5 + hybrid vector retrieval, query-aware ranking, cited
+> `mcai research`, and grounded `mcai ask`. The default vector provider is offline
+> feature hashing, not a neural semantic model. The default LLM provider is `none`, so
+> `mcai ask` returns the deterministic extractive answer without a key or paid API. It
+> does **not** write, build, or run Minecraft mods yet. Those capabilities remain
+> planned; see [`development-plan.md`](development-plan.md).
 
 ## Requirements
 
@@ -14,9 +15,12 @@
 - `git`
 - `pip`
 - Network access for `mcai knowledge bootstrap`
-- No paid API key is required for FTS or the offline `local-hash` embeddings
+- No paid API key is required for FTS, the offline `local-hash` embeddings, or the
+  default extractive `mcai ask` path
 - A remote neural embedding provider is optional; its key is read from an environment
   variable named in `[embeddings]`
+- A grounded LLM provider is optional; its key is read from an environment variable
+  named in `[llm]`
 
 Java, Gradle, Docker, and Xvfb/Mesa are **not** required for Phases 0–1. They will be
 needed for the build and runtime phases. Automatic YouTube fetching additionally needs
@@ -77,6 +81,10 @@ mcai knowledge search "biome modifier" --version 1.21.1 --loader neoforge
 mcai knowledge search "biome modifier" --version 1.21.1 --loader neoforge --hybrid
 mcai research "How do I create a custom biome?" \
   --minecraft-version 1.21.1 --loader neoforge
+mcai ask "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge
+mcai ask "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge --extractive
 ```
 
 `bootstrap` fetches the curated catalog (34 source specs, expanded to 52 stored sources
@@ -151,6 +159,18 @@ timeout_seconds = 30
 batch_size = 32
 hybrid_weight = 0.5
 candidate_limit = 60
+
+[llm]
+provider = "none"             # none | openai
+model = "gpt-4o-mini"
+base_url = "https://api.openai.com/v1"
+# The key is read from this environment variable; never put the key in this file.
+api_key_env = "MCAI_LLM_API_KEY"
+timeout_seconds = 60
+max_tokens = 1200
+temperature = 0.2
+max_sources = 8
+max_source_chars = 4000
 ```
 
 ### Environment overrides
@@ -187,6 +207,15 @@ candidate_limit = 60
 | `MCAI_EMBEDDINGS_BATCH_SIZE` | Chunks per embedding request. |
 | `MCAI_EMBEDDINGS_HYBRID_WEIGHT` | Vector weight in hybrid ranking (0–1). |
 | `MCAI_EMBEDDINGS_CANDIDATE_LIMIT` | Maximum vector candidates considered. |
+| `MCAI_LLM_PROVIDER` | `none` or `openai`. |
+| `MCAI_LLM_MODEL` | Chat-completion model name. |
+| `MCAI_LLM_BASE_URL` | OpenAI-compatible base URL. |
+| `MCAI_LLM_API_KEY_ENV` | Environment variable that holds the LLM key. |
+| `MCAI_LLM_TIMEOUT` | LLM request timeout in seconds. |
+| `MCAI_LLM_MAX_TOKENS` | Maximum generated tokens. |
+| `MCAI_LLM_TEMPERATURE` | Sampling temperature (0–2). |
+| `MCAI_LLM_MAX_SOURCES` | Maximum numbered sources in the prompt. |
+| `MCAI_LLM_MAX_SOURCE_CHARS` | Maximum characters per source excerpt. |
 
 ### Secrets
 
@@ -199,6 +228,11 @@ The embedding provider reads its key from the environment variable named by
 `embeddings.api_key_env` (default `MCAI_EMBEDDINGS_API_KEY`). The key is held only in
 memory and is never stored, logged, or printed. The offline `local-hash` provider needs
 no key.
+
+The grounded LLM provider reads its key from the environment variable named by
+`llm.api_key_env` (default `MCAI_LLM_API_KEY`). It is held only in memory, never placed
+in a request log or `repr`, and never written to the database. If the key is missing or
+the provider fails, `mcai ask` falls back to the deterministic extractive answer.
 
 The GitHub connector reads `GITHUB_TOKEN` from the environment for higher API rate
 limits. The token is used only in request headers; it is never stored in the knowledge
@@ -280,6 +314,43 @@ Options: `--limit`, `--strict` (exact version only), `--verified-only`, `--fts-o
 silently mix Forge and NeoForge instructions. If the stored knowledge is insufficient,
 it says so instead of inventing an answer.
 
+### Grounded `mcai ask`
+
+`mcai ask` uses the same retrieval and version/loader filters as `mcai research`, then
+optionally sends numbered passages to an OpenAI-compatible chat-completion provider.
+The default is extractive:
+
+```bash
+mcai ask "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge --extractive
+```
+
+To enable grounded LLM generation:
+
+```toml
+[llm]
+provider = "openai"
+model = "your-model"
+base_url = "https://api.openai.com/v1"
+api_key_env = "MCAI_LLM_API_KEY"
+```
+
+```bash
+export MCAI_LLM_API_KEY=...   # do not put the key in a file
+mcai ask "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge
+```
+
+The generated answer is accepted only when every `[n]` citation refers to a supplied
+source and every URL in the answer body matches a retrieved source. Unknown citations,
+unknown URLs, uncited answers, empty retrieval, missing keys, and provider failures
+fall back to the extractive answer with a visible grounding note. Generated Java
+examples are illustrative and are not compiled or executed. Retrieved code is treated
+as data and is never executed.
+
+Options: `--limit`, `--strict`, `--verified-only`, `--fts-only`, `--extractive`,
+`--json`, and `--db`.
+
 To enable automatic YouTube transcript fetching (optional):
 
 ```bash
@@ -309,6 +380,7 @@ The connector never invents a transcript.
 | `mcai knowledge sources [--json]` | List indexed sources and provenance. |
 | `mcai knowledge embed [--refresh] [--limit N] [--json]` | Build or refresh embeddings for stored chunks. |
 | `mcai research QUESTION --minecraft-version V --loader L ...` | Answer with cited, version/loader-safe passages. |
+| `mcai ask QUESTION --minecraft-version V --loader L ...` | Grounded LLM answer or extractive fallback, with citation/URL validation. |
 
 Exit codes:
 
@@ -325,7 +397,8 @@ src/mcai/
 ├── config/           # Settings, TOML/env loading, validation, secrets
 ├── logging/          # JSON/text structured logging, context, redaction
 ├── execution/        # Policy enforcement and the bounded runner
-└── knowledge/        # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
+├── knowledge/        # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
+└── llm/              # Provider interface, OpenAI-compatible client, grounded generation
 knowledge/            # Seed manifest and transcript excerpts
 data/                 # Local knowledge DB/cache (gitignored)
 tests/                # pytest suite
@@ -357,6 +430,13 @@ not require internet access or a GitHub token.
   `timed_out: true`.
 - **`host ... is not in knowledge.allowed_domains`** — add the host to
   `knowledge.allowed_domains` or `MCAI_KNOWLEDGE_ALLOWED_DOMAINS`.
+- **`mcai ask` says no LLM provider is configured** — set `[llm].provider = "openai"`,
+  or use `--extractive` to make that choice explicit.
+- **`mcai ask` says the API key is not set** — export the variable named by
+  `llm.api_key_env` (default `MCAI_LLM_API_KEY`); never put the key in the config file.
+- **`mcai ask` falls back with a grounding error** — the model cited an unknown source
+  number, added a URL that was not retrieved, or returned no citations. The extractive
+  answer is shown instead; retry or use `mcai research`.
 - **YouTube transcript fetch fails** — YouTube blocked the request; supply
   `--transcript-file` instead.
 - **`no catalog sources matched`** — check the `--only` filter passed to

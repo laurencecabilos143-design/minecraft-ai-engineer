@@ -4,16 +4,15 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: Phase 1c research-quality hardening complete.**
+> **Status: Phase 1d grounded answer generation complete.**
 > The system has a version-aware knowledge base with FTS5 plus hybrid vector retrieval,
-> replaceable embedding providers, query-aware ranking, and a cited `mcai research`
-> command. Phase 1c improves authority/answerability ranking, cleans official
-> Forge/NeoForge pages without dropping article content, and keeps low-quality prose
-> and table noise out of answers. The default offline vector provider is feature
-> hashing, not a neural semantic model; a real neural provider can be configured
-> through the OpenAI-compatible interface. Answers are extractive and do not call an
-> LLM. **No autonomous Minecraft capability is implemented yet** — code generation,
-> building, world launching, vision, and memory remain planned. See
+> replaceable embedding providers, query-aware ranking, and two answer paths:
+> deterministic extractive `mcai research` and grounded `mcai ask`. `mcai ask` retrieves
+> first, sends numbered passages to an optional OpenAI-compatible LLM, validates
+> citations and URLs, and falls back to the extractive answer when no provider or key is
+> configured. The default offline vector provider is feature hashing, not a neural
+> semantic model. **No autonomous Minecraft capability is implemented yet** — code
+> generation, building, world launching, vision, and memory remain planned. See
 > [`docs/development-plan.md`](docs/development-plan.md).
 
 ---
@@ -34,7 +33,7 @@ not committed to this repository.
 Implemented and tested:
 
 - Python package `mcai` with a CLI (`mcai version`, `mcai config ...`, `mcai run ...`,
-  `mcai knowledge ...`, `mcai research ...`).
+  `mcai knowledge ...`, `mcai research ...`, `mcai ask ...`).
 - Configuration from defaults, TOML, and `MCAI_*` environment variables.
 - Structured JSON/text logging with context binding and secret redaction.
 - Deny-by-default command runner: allowlist, no shell, timeouts, bounded output,
@@ -46,19 +45,26 @@ Implemented and tested:
   without any API key.
 - `mcai research` composes a cited, organized answer from retrieved passages, labels
   verified/community/unverified material, warns about version or loader conflicts, and
-  states when the stored knowledge is insufficient. It is extractive, not LLM-written.
+  states when the stored knowledge is insufficient. It is deterministic and extractive.
+- `mcai ask` retrieves passages first, then optionally calls a replaceable
+  OpenAI-compatible chat-completion provider. Generated answers must cite numbered
+  sources, may not invent citation numbers or URLs, and fall back to the extractive
+  answer on provider failure, missing credentials, or insufficient evidence.
+- LLM configuration is optional and environment-only: provider `none` by default, with
+  keys read from a named environment variable and never stored or logged.
 - Query-aware ranking for research questions: authority, intent/title match,
   answerability, required-concept coverage, and boilerplate/code penalties.
 - Real source connectors for documentation pages, GitHub source, YouTube transcripts,
   and local files, with domain allowlists, caching, rate limits, and bounded downloads.
 - A real seed corpus of 52 sources → 52 documents → 677 chunks (retrieved 2026-12-11).
 - 677 offline local-hash vectors built locally (schema v2; the database is gitignored).
-- 211 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- 233 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
-**Not implemented yet:** neural semantic embedding quality in the default provider,
-LLM-written answer synthesis, automatic source discovery, Java code understanding and
-editing, Gradle builds, Minecraft world launching, screenshots and vision analysis,
-autonomous iteration, memory, and the mobile interface.
+**Not implemented yet:** live validation of a neural embedding provider, automatic
+source discovery, Java code understanding and editing, Gradle builds, Minecraft world
+launching, screenshots and vision analysis, autonomous iteration, memory, and the
+mobile interface. The grounded `mcai ask` path is implemented, but it is a research
+assistant, not an autonomous coding agent.
 
 ## Quick start
 
@@ -74,20 +80,33 @@ mcai knowledge search "biome modifier" --version 1.21.1 --loader neoforge
 mcai knowledge search "biome modifier" --version 1.21.1 --loader neoforge --hybrid
 mcai research "How do I create a custom biome?" \
   --minecraft-version 1.21.1 --loader neoforge
+mcai ask "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge
+# Force the deterministic extractive path:
+mcai ask "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge --extractive
 ```
+
+`mcai ask` uses the configured LLM when `[llm].provider = "openai"` and the key is in
+the named environment variable. With the default `provider = "none"`, it returns the
+extractive answer with a clear fallback note. Set `MCAI_LLM_API_KEY` (or the variable
+named by `llm.api_key_env`) in your shell; never put it in the config file.
 
 See [`docs/installation.md`](docs/installation.md) for configuration, the safe execution
 model, and the CLI reference.
 
 ## Knowledge base
 
-The Phase 1b system stores real documentation, official source code, and tutorial
+The Phase 1b/1c/1d system stores real documentation, official source code, and tutorial
 transcripts in a version-aware SQLite database with FTS5 and optional vector embeddings.
 Every result includes its URL, retrieval date, Minecraft version, loader, and
 verification level; tutorial claims are marked unverified. `mcai research` returns an
 extractive answer whose technical bullets carry source numbers, plus explicit warnings
-for missing or conflicting knowledge. See [`knowledge/README.md`](knowledge/README.md)
-for sources, provenance, provider configuration, and commands.
+for missing or conflicting knowledge. `mcai ask` retrieves the same grounded material
+and can pass it to an LLM for a synthesized explanation; the generated answer is
+rejected if it cites an unknown source number or introduces a URL that was not
+retrieved. See [`knowledge/README.md`](knowledge/README.md) for sources, provenance,
+provider configuration, and commands.
 
 ## Goals
 
@@ -170,7 +189,8 @@ Key planned components:
   approval gates.
 - **Specialized agents** — planner, researcher, coder, builder, tester/critic.
 - **Research and knowledge base** — ingests docs, GitHub, and video transcripts into a
-  searchable, cited knowledge base.
+  searchable, cited knowledge base, with optional grounded LLM answers and a
+  deterministic extractive fallback.
 - **Code intelligence** — indexes Java/Forge/NeoForge APIs and existing mods; applies
   patches with structural awareness.
 - **Build and runtime tools** — compile with Gradle and launch headless Minecraft
@@ -201,7 +221,8 @@ minecraft-ai-engineer/
 │   ├── config/               # Settings, TOML/env loading, secrets
 │   ├── logging/              # Structured logging and redaction
 │   ├── execution/            # Policy and safe command runner
-│   └── knowledge/            # Version-aware research and FTS5 storage
+│   ├── knowledge/            # Version-aware research and FTS5 storage
+│   └── llm/                  # Provider interface, OpenAI-compatible client, grounded answers
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -226,6 +247,8 @@ minecraft-ai-engineer/
 | 0 | Foundation: docs, conventions, control-plane utilities, tests, CI | Complete |
 | 1 | Knowledge ingestion and cited retrieval | Complete (retrieval foundation) |
 | 1b | Hybrid retrieval and cited research assistant | Complete (offline vectors; optional neural provider) |
+| 1c | Research-quality hardening | Complete |
+| 1d | Grounded answer generation (`mcai ask`) | Complete (optional LLM; extractive fallback) |
 | 2 | Code understanding and safe editing | Planned |
 | 3 | Build and compile loop (Forge/NeoForge) | Planned |
 | 4 | Headless Minecraft runtime and screenshots | Planned |

@@ -365,6 +365,76 @@ class KnowledgeSettings:
 
 
 @dataclass(frozen=True)
+class LLMSettings:
+    """Settings for replaceable chat-completion providers."""
+
+    provider: str = "none"
+    model: str = "gpt-4o-mini"
+    base_url: str = "https://api.openai.com/v1"
+    api_key_env: str = "MCAI_LLM_API_KEY"
+    timeout_seconds: float = 60.0
+    max_tokens: int = 1200
+    temperature: float = 0.2
+    max_sources: int = 8
+    max_source_chars: int = 4000
+
+    def __post_init__(self) -> None:
+        provider = str(self.provider).strip().lower()
+        if provider not in {"none", "openai"}:
+            raise ConfigError("llm.provider must be one of none, openai")
+        object.__setattr__(self, "provider", provider)
+        model = str(self.model).strip()
+        if not model:
+            raise ConfigError("llm.model must be a non-empty string")
+        object.__setattr__(self, "model", model)
+        base_url = str(self.base_url or "").strip().rstrip("/")
+        if provider == "openai":
+            parsed = urlparse(base_url)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                raise ConfigError("llm.base_url must be an http(s) URL")
+        object.__setattr__(self, "base_url", base_url)
+        api_key_env = str(self.api_key_env or "").strip()
+        if not api_key_env or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", api_key_env):
+            raise ConfigError("llm.api_key_env must be an environment variable name")
+        object.__setattr__(self, "api_key_env", api_key_env)
+        object.__setattr__(
+            self, "timeout_seconds", _positive_number(self.timeout_seconds, "llm.timeout_seconds")
+        )
+        object.__setattr__(
+            self, "max_tokens", _positive_int(self.max_tokens, "llm.max_tokens")
+        )
+        temperature = float(self.temperature)
+        if not 0.0 <= temperature <= 2.0:
+            raise ConfigError("llm.temperature must be between 0 and 2")
+        object.__setattr__(self, "temperature", temperature)
+        object.__setattr__(
+            self, "max_sources", _positive_int(self.max_sources, "llm.max_sources")
+        )
+        object.__setattr__(
+            self,
+            "max_source_chars",
+            _positive_int(self.max_source_chars, "llm.max_source_chars"),
+        )
+
+    @property
+    def enabled(self) -> bool:
+        return self.provider != "none"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "provider": self.provider,
+            "model": self.model,
+            "base_url": self.base_url,
+            "api_key_env": self.api_key_env,
+            "timeout_seconds": float(self.timeout_seconds),
+            "max_tokens": self.max_tokens,
+            "temperature": float(self.temperature),
+            "max_sources": self.max_sources,
+            "max_source_chars": self.max_source_chars,
+        }
+
+
+@dataclass(frozen=True)
 class Settings:
     """Resolved application settings."""
 
@@ -374,6 +444,7 @@ class Settings:
     execution: ExecutionPolicy = field(default_factory=ExecutionPolicy)
     knowledge: KnowledgeSettings = field(default_factory=KnowledgeSettings)
     embeddings: EmbeddingSettings = field(default_factory=EmbeddingSettings)
+    llm: LLMSettings = field(default_factory=LLMSettings)
 
     def __post_init__(self) -> None:
         environment = str(self.environment).lower()
@@ -403,6 +474,8 @@ class Settings:
             raise ConfigError("knowledge must be a KnowledgeSettings instance")
         if not isinstance(self.embeddings, EmbeddingSettings):
             raise ConfigError("embeddings must be an EmbeddingSettings instance")
+        if not isinstance(self.llm, LLMSettings):
+            raise ConfigError("llm must be an LLMSettings instance")
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable representation of the settings."""
@@ -424,4 +497,5 @@ class Settings:
             },
             "knowledge": self.knowledge.to_dict(),
             "embeddings": self.embeddings.to_dict(),
+            "llm": self.llm.to_dict(),
         }

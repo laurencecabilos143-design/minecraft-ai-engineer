@@ -8,6 +8,7 @@ from mcai.config.models import (
     EmbeddingSettings,
     ExecutionPolicy,
     KnowledgeSettings,
+    LLMSettings,
     Settings,
 )
 from mcai.config.secrets import (
@@ -24,6 +25,7 @@ __all__ = [
     "EmbeddingSettings",
     "ExecutionPolicy",
     "KnowledgeSettings",
+    "LLMSettings",
     "REDACTED",
     "Settings",
     "find_config_path",

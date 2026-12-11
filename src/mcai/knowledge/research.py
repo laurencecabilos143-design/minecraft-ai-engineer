@@ -20,6 +20,8 @@ from mcai.knowledge.models import (
 )
 from mcai.knowledge.query import analyze_query
 from mcai.knowledge.store import KnowledgeStore
+from mcai.llm.base import LLMProvider
+from mcai.llm.grounded import GroundedAnswer, GroundedAnswerGenerator
 
 from .connectors.base import Connector
 
@@ -92,6 +94,12 @@ class ResearchService:
         embedding_batch_size: int = 32,
         vector_weight: float = 0.5,
         candidate_limit: int = 60,
+        llm_provider: LLMProvider | None = None,
+        llm_error: str | None = None,
+        llm_max_sources: int = 8,
+        llm_max_source_chars: int = 4000,
+        llm_max_tokens: int = 1200,
+        llm_temperature: float = 0.2,
         logger=None,
     ) -> None:
         self.store = store
@@ -102,6 +110,12 @@ class ResearchService:
         self.embedding_batch_size = embedding_batch_size
         self.vector_weight = vector_weight
         self.candidate_limit = candidate_limit
+        self.llm_provider = llm_provider
+        self.llm_error = llm_error
+        self.llm_max_sources = llm_max_sources
+        self.llm_max_source_chars = llm_max_source_chars
+        self.llm_max_tokens = llm_max_tokens
+        self.llm_temperature = llm_temperature
         self.answer_composer = AnswerComposer()
         self.logger = logger
 
@@ -364,6 +378,46 @@ class ResearchService:
             verified_only=verified_only,
             max_findings=max_findings,
             extra_warnings=warnings,
+        )
+
+    def ask(
+        self,
+        question: str,
+        *,
+        minecraft_version: str,
+        loader: Loader | str,
+        limit: int = 10,
+        strict: bool = False,
+        verified_only: bool = False,
+        hybrid: bool = True,
+        max_findings: int = 10,
+        use_llm: bool = True,
+    ) -> GroundedAnswer:
+        """Retrieve first, then generate a grounded answer or extractive fallback."""
+        extractive = self.research(
+            question,
+            minecraft_version=minecraft_version,
+            loader=loader,
+            limit=limit,
+            strict=strict,
+            verified_only=verified_only,
+            hybrid=hybrid,
+            max_findings=max_findings,
+        )
+        generator = GroundedAnswerGenerator(
+            self.llm_provider,
+            max_sources=self.llm_max_sources,
+            max_source_chars=self.llm_max_source_chars,
+            max_tokens=self.llm_max_tokens,
+            temperature=self.llm_temperature,
+        )
+        return generator.generate(
+            question,
+            extractive,
+            requested_version=minecraft_version,
+            requested_loader=loader,
+            use_llm=use_llm,
+            fallback_reason=self.llm_error if use_llm else None,
         )
 
     def stats(self) -> dict:

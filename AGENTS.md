@@ -22,23 +22,26 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: research-quality hardening complete (Phase 1c)
+## 2. Current phase: grounded answer generation complete (Phase 1d)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
 and a version-aware knowledge/research system (`src/mcai/knowledge/`): real source
 connectors, SQLite FTS5 storage, schema-v2 embeddings, hybrid vector ranking, cited
-search, provenance, version/loader filters, and a cited `mcai research` command.
-Phase 1c adds query-aware ranking (authority, intent, answerability, concept coverage)
-and filters boilerplate, table noise, and unrelated code from answers.
+search, provenance, version/loader filters, and cited `mcai research` answers. Phase 1d
+adds `src/mcai/llm/`: a replaceable chat-completion provider interface, an
+OpenAI-compatible provider, environment-only credentials, retrieval-first prompt
+construction, citation/URL validation, and extractive fallback. `mcai ask` uses the LLM
+when configured and otherwise returns the deterministic extractive answer.
 
 The default embedding provider (`local-hash`) is an offline lexical feature-hashing
 vectorizer, **not a neural semantic model**. A real neural provider can be configured
 through the OpenAI-compatible `/embeddings` interface, but its semantic quality has not
-been exercised in this repository. Answers are extractive and do not call an LLM.
+been exercised in this repository. The default LLM provider is `none`; no live hosted
+or local model has been quality-tested here.
 
 **No autonomous Minecraft capability is implemented.** There is no code generation,
 build loop, runtime, vision, or memory yet. Never describe a planned capability as if
-it already works.
+it already works. `mcai ask` is a grounded research assistant, not a coding agent.
 
 When reporting status, always separate:
 
@@ -120,11 +123,12 @@ minecraft-ai-engineer/
 │   ├── development-plan.md   # Phased build plan, milestones, status
 │   └── installation.md       # Install, configure, and use the control plane
 ├── src/mcai/
-│   ├── cli.py                # CLI: version, config, run, knowledge, research
+│   ├── cli.py                # CLI: version, config, run, knowledge, research, ask
 │   ├── config/               # Settings, TOML/env loading, validation, secrets
 │   ├── logging/              # JSON/text structured logging, context, redaction
 │   ├── execution/            # Policy enforcement and bounded command runner
-│   └── knowledge/            # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
+│   ├── knowledge/            # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
+│   └── llm/                  # Provider interface, OpenAI-compatible client, grounded generation
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -159,24 +163,33 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | YouTube tutorials are `unverified`; transcripts may be supplied manually | Tutorials can lag or simplify APIs; automatic YouTube access is often blocked. |
 | 2026-12-11 | Phase 1b keeps FTS5 and adds replaceable embedding providers with hybrid ranking | FTS remains usable with no key; embeddings can improve recall without coupling the store to one vendor. |
 | 2026-12-11 | Default embeddings are offline `local-hash` feature hashing; neural embeddings are opt-in via an OpenAI-compatible endpoint | Keeps phone setup and tests key-free; the default is documented as lexical, not neural semantic, until a real provider is exercised. |
-| 2026-12-11 | Cited research answers are extractive, not LLM-generated | Guarantees every technical bullet maps to a stored passage and avoids invented APIs or citations; LLM synthesis remains future work. |
+| 2026-12-11 | `mcai research` answers remain deterministic and extractive; LLM synthesis is a separate opt-in `mcai ask` path | Keeps a key-free, auditable answer path where every bullet maps to a stored passage, while allowing grounded synthesis when a provider is configured. |
 | 2026-12-11 | `mcai research` requires `--minecraft-version` and `--loader`; conflicting sources are dropped and reported | Makes Forge/NeoForge and version mixing visible rather than silently blending instructions. |
 | 2026-12-11 | Embedding keys come only from an environment variable named in config; keys are never stored or logged | Preserves the existing secret policy and keeps remote providers optional. |
 | 2026-12-11 | Phase 1c ranks research passages with query intent, authority, answerability, and concept coverage instead of raw retrieval score alone | Raw BM25/vector scores surfaced generic registry and tag pages for biome questions; intent-aware ranking favors the biome schema and loader-specific mechanics. |
 | 2026-12-11 | Answer bullets reject table/list/hex-color prose but admit code snippets only when concept and answer signals are high | Keeps wiki tables and navigation lists out of answers without hiding useful official registration examples. |
+| 2026-12-11 | Phase 1d adds a replaceable LLM provider behind an interface; `none` remains the default | Keeps search and extractive answers key-free and avoids coupling the system to one vendor. |
+| 2026-12-11 | LLM keys come only from an environment variable named in `[llm]`; no key is stored in config, logs, or the knowledge DB | Preserves the secret policy while allowing hosted or local OpenAI-compatible endpoints. |
+| 2026-12-11 | Grounded generation retrieves first, supplies numbered passages, and validates every citation number and URL | Prevents fabricated citations and URLs; invalid output falls back to the extractive answer instead of being shown. |
+| 2026-12-11 | `mcai ask` degrades gracefully on missing keys and provider failures | Keeps the assistant usable from a phone without paid API access and avoids hard failures during outages. |
 
 ## 10. Known gaps
 
-- The control-plane foundation and Phase 1b/1c knowledge and cited-research system
-  exist and are tested (211 tests at the time of writing).
+- The control-plane foundation and Phase 1b/1c/1d knowledge and research system exist
+  and are tested (test count is reported by the latest local run).
 - Official Forge/NeoForge docs have no dedicated "create a custom biome" tutorial.
   Custom-biome answers combine the wiki biome JSON schema with loader registry/datagen
   docs and must state that gap rather than imply a complete official recipe.
 - Hybrid retrieval works with the offline `local-hash` provider; a real neural semantic
   provider is supported by the OpenAI-compatible interface but has not been quality-tested
   against a live embedding service. Do not claim neural semantic quality yet.
-- No LLM answer synthesis, automatic source discovery, code understanding, build loop,
-  runtime, vision, memory store, or model integrations yet.
+- Grounded LLM answer synthesis exists, but it has only been tested with a fake
+  transport, not a live hosted or local model. Output quality and API-name grounding
+  still need live validation.
+- No formal Java symbol/API validator; grounding checks citation numbers and URLs, and
+  prompt rules restrict API names. There is no compiler or runtime check yet.
+- No automatic source discovery, code understanding, build loop, runtime, vision, memory
+  store, or autonomous model integration yet.
 - Vector search is brute-force over filtered stored embeddings; a vector index is future
   work for large corpora.
 - The knowledge database is local and gitignored; the curated catalog and provenance

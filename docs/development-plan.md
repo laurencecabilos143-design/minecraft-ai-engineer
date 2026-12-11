@@ -1,15 +1,15 @@
 # Development Plan
 
-> **Status: Phase 1c research-quality hardening complete.** The control plane,
+> **Status: Phase 1d grounded answer generation complete.** The control plane,
 > version-aware knowledge base, replaceable embedding providers, hybrid retrieval,
-> query-aware ranking, and cited `mcai research` command are implemented. Phase 1c
-> targets answer quality: authority/answerability ranking, cleaner official pages,
-> loader/version filtering, and filtering of boilerplate, table, and unrelated code
-> text. The default vector provider is offline lexical feature hashing, not a neural
-> semantic model. LLM synthesis, live neural-provider validation, and all autonomous
-> Minecraft capabilities remain **Planned** unless the status table says otherwise.
-> Update this table whenever a capability moves from planned to scaffolded to
-> implemented.
+> query-aware ranking, cited `mcai research`, and grounded `mcai ask` are implemented.
+> Phase 1d adds a replaceable chat-completion provider interface, an OpenAI-compatible
+> provider, environment-only keys, retrieval-first prompt construction, citation/URL
+> validation, and extractive fallback. The default LLM provider is `none`, so basic
+> answers need no model or paid key. Live neural-provider validation, code intelligence,
+> builds, runtime, vision, memory, and autonomy remain **Planned** unless the status
+> table says otherwise. Update this table whenever a capability moves from planned to
+> scaffolded to implemented.
 
 ## 1. Objective
 
@@ -38,7 +38,7 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `211 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `233 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
@@ -48,8 +48,10 @@ The system is operated primarily from a mobile phone.
 | Research | Cited research command (`mcai research`) | Implemented | `src/mcai/knowledge/answer.py`, `src/mcai/knowledge/cli.py`, `tests/test_knowledge_answer.py`, `tests/test_knowledge_cli.py` |
 | Research | Version/loader conflict handling and insufficient-knowledge responses | Implemented | `src/mcai/knowledge/answer.py`, `tests/test_knowledge_answer.py` |
 | Research | Query-aware authority, intent, answerability, and boilerplate/code ranking | Implemented | `src/mcai/knowledge/query.py`, `ranking.py`, `text.py`, `tests/test_knowledge_quality.py` |
+| Research | Replaceable LLM provider interface and OpenAI-compatible provider | Implemented | `src/mcai/llm/base.py`, `openai.py`, `factory.py`, `tests/test_llm.py` |
+| Research | Grounded LLM answers with citation/URL validation and extractive fallback | Implemented | `src/mcai/llm/grounded.py`, `src/mcai/knowledge/research.py`, `tests/test_llm.py`, `tests/test_knowledge_cli.py` |
 | Research | Neural semantic provider quality validation | Planned | Interface exists; no live neural provider exercised |
-| Research | LLM answer synthesis | Planned | Current answers are extractive, not LLM-written |
+| Research | Live LLM quality validation against a hosted model | Planned | Fake transport covers protocol and grounding rules; no live provider exercised |
 | Code | Text-level Java source retrieval from official loaders | Implemented | 20 GitHub source files in the seed corpus |
 | Code | Structural Java code indexing | Planned | — |
 | Code | Structural editing and patch application | Planned | — |
@@ -100,7 +102,7 @@ Acceptance criteria:
   controls are covered by tests.
 - No secrets are stored in configuration or emitted in logs.
 
-Status: **Complete** (211 local tests pass; GitHub Actions CI is green on Python 3.12
+Status: **Complete** (233 local tests pass; GitHub Actions CI is green on Python 3.12
 and 3.13).
 
 ### Phase 1/1b — Knowledge ingestion, hybrid retrieval, and cited research (complete)
@@ -126,9 +128,9 @@ Implemented:
 Remaining:
 - Validate a live neural embedding provider; the default `local-hash` provider is
   lexical feature hashing, not a neural semantic model.
-- LLM-written answer synthesis; current answers are extractive.
 - Automatic source discovery beyond the curated catalog.
 - A vector index; current vector ranking is brute-force over filtered embeddings.
+- LLM-written answer synthesis is covered separately by Phase 1d.
 
 Acceptance criteria:
 - A question about a specific API returns cited, version-correct passages.
@@ -152,14 +154,14 @@ Acceptance criteria:
   work with no key; remote embeddings are optional.
 
 Evidence:
-- 211 tests pass locally (`python -m pytest -q`).
+- 233 tests pass locally (`python -m pytest -q`).
 - Real corpus: 52 stored sources → 52 documents → 677 chunks; 677 `local-hash` vectors
   in the local schema-v2 database.
 - Real research checks: 1.21.1 NeoForge and 1.20.1 Forge queries returned loader-correct
   cited sources; `--verified-only` and `--strict` behaved as specified.
 
-Status: **Phase 1b complete. Neural provider validation, LLM synthesis, automatic
-discovery, and a vector index remain planned.**
+Status: **Phase 1b complete. Neural provider validation, automatic discovery, and a
+vector index remain planned; grounded LLM synthesis was added in Phase 1d.**
 
 Risks: source ToS, noisy transcripts, version drift, lexical-vs-semantic mismatch.
 Mitigation: allowlists, version filters, provenance, verification labels, and an
@@ -201,8 +203,8 @@ Remaining:
 - Official Forge/NeoForge docs do not contain a dedicated "create a custom biome"
   tutorial; answers must combine registry/datagen docs with the wiki JSON schema and
   clearly label that gap.
-- Answer composition is still extractive; LLM synthesis and a real neural embedding
-  provider remain planned.
+- The deterministic answer composer remains extractive; grounded LLM synthesis was
+  added in Phase 1d. A real neural embedding provider remains planned.
 
 Acceptance criteria:
 - The custom-biome query returns biome-specific, cited material. **Verified locally**
@@ -214,8 +216,63 @@ Acceptance criteria:
 - No new autonomous capability is claimed. **Verified:** the repository still contains
   no Minecraft mod and no build/runtime/vision loop.
 
-Status: **Phase 1c complete. LLM synthesis, live neural embeddings, automatic source
-discovery, and all autonomous Minecraft capabilities remain planned.**
+Status: **Phase 1c complete. Live neural embeddings, automatic source discovery, and
+all autonomous Minecraft capabilities remain planned; grounded LLM synthesis was added
+in Phase 1d.**
+
+### Phase 1d — Grounded answer generation (complete)
+
+**Goal:** turn the cited research pipeline into a research assistant that can combine
+retrieved passages into an original technical explanation without inventing APIs or
+citations.
+
+Implemented:
+- Replaceable `LLMProvider` interface and `ChatMessage` type in `mcai.llm`.
+- OpenAI-compatible `/chat/completions` provider with bounded response size, timeouts,
+  in-memory credentials, and no key in `repr` or logs.
+- Factory that reads the key only from the environment variable named by
+  `llm.api_key_env`; provider `none` is the default and needs no key.
+- `mcai ask` command with `--minecraft-version`, `--loader`, `--strict`,
+  `--verified-only`, `--fts-only`, `--extractive`, `--json`, and `--db`.
+- Retrieval-first grounded generation: numbered passages are supplied to the model with
+  URL, Minecraft version, loader, verification level, source type, and retrieval date.
+- Grounding validation: every `[n]` citation must reference a supplied source, every URL
+  in the generated body must match a supplied source, and uncited answers are rejected.
+- Extractive fallback for no provider, missing credentials, provider failure, empty
+  retrieval, insufficient evidence, invalid citations, and unknown URLs.
+- Prompt rules for source-only claims, version/loader separation, conflict disclosure,
+  step-by-step procedures, and illustrative Java examples only when supported.
+- Generated code is labeled as uncompiled/unexecuted; retrieved code is never executed.
+- Configuration, environment overrides, example config, and documentation for `[llm]`.
+
+Verified:
+- Fake-transport tests cover successful generation, citation metadata, unknown
+  citations, unknown URLs, uncited output, provider HTTP failure, missing credentials,
+  unsupported questions, disabled generation, version warnings, and code warnings.
+- CLI tests cover the no-provider fallback, forced extractive mode, missing-key
+  fallback, configured-provider success, and required version/loader flags.
+- All existing tests continue to pass; no real API key or live model is required.
+
+Remaining:
+- Validate output quality and grounding against a live hosted or local model.
+- Add a formal Java symbol/API validator; current grounding validates citations and URLs
+  and relies on prompt rules for API names.
+- Add source-conflict detection beyond warnings and model instructions.
+- Java examples are illustrative; no compiler or runtime loop exists yet.
+
+Acceptance criteria:
+- Answers are generated only after retrieval. **Implemented and tested.**
+- Important claims carry source numbers and source metadata. **Implemented and tested.**
+- Unsupported questions do not produce fabricated answers. **Implemented and tested.**
+- Forge/NeoForge and version boundaries remain visible. **Implemented and tested.**
+- Missing credentials and provider failures degrade to the extractive answer.
+  **Implemented and tested.**
+- Basic search works without an LLM or paid API. **Implemented:** default provider is
+  `none`; FTS and offline embeddings remain key-free.
+
+Status: **Phase 1d complete. Live model quality validation, formal API-symbol
+validation, code intelligence, builds, runtime, vision, memory, and autonomy remain
+planned.**
 
 ### Phase 2 — Code understanding and safe editing
 
@@ -336,7 +393,7 @@ disclosure, concise summaries, durable job state.
 | Milestone | Definition of done |
 |---|---|
 | **M0 — Foundation** | Docs complete; control-plane utilities, tests, and CI in place; no mod present. |
-| **M1 — Grounded research** | Cited, version-aware retrieval works; LLM answer synthesis remains planned. |
+| **M1 — Grounded research** | Cited, version-aware retrieval and grounded `mcai ask` answers work with an optional LLM and extractive fallback. |
 | **M2 — Safe editing** | Structural understanding and validated edits work. |
 | **M3 — Compiling mods** | Template mods compile reproducibly in a sandbox. |
 | **M4 — Runtime evidence** | Headless world launches and screenshots are captured. |

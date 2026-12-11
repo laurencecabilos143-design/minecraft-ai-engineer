@@ -469,3 +469,122 @@ def test_knowledge_embed_disabled(tmp_path, capsys):
     )
     assert code == 2
     assert "disabled" in capsys.readouterr().err
+
+
+def test_ask_without_llm_returns_extractive_answer(tmp_path, capsys):
+    db = _add_doc(
+        tmp_path,
+        capsys,
+        "Biome modifiers add placed features to biomes. "
+        "Use a biome modifier to add features to a biome.",
+    )
+    code = main(
+        [
+            "ask",
+            "How do I add features to a biome?",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "neoforge",
+            "--db",
+            str(db),
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "## Key findings" in out
+    assert "No LLM provider is configured" in out
+
+
+def test_ask_extractive_json(tmp_path, capsys):
+    db = _add_doc(tmp_path, capsys, "Biome modifiers add features to biomes.")
+    code = main(
+        [
+            "ask",
+            "How do I add features to a biome?",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "neoforge",
+            "--extractive",
+            "--db",
+            str(db),
+            "--json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["used_llm"] is False
+    assert payload["citations"]
+    assert "disabled" in payload["fallback_reason"]
+
+
+def test_ask_missing_llm_credentials_falls_back(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("MCAI_TEST_MISSING_LLM_KEY", raising=False)
+    db = _add_doc(tmp_path, capsys, "Biome modifiers add features to biomes.")
+    config = tmp_path / "mcai.toml"
+    config.write_text(
+        "[llm]\n"
+        'provider = "openai"\n'
+        'base_url = "https://llm.example.com/v1"\n'
+        'api_key_env = "MCAI_TEST_MISSING_LLM_KEY"\n',
+        encoding="utf-8",
+    )
+    code = main(
+        [
+            "--config",
+            str(config),
+            "ask",
+            "How do I add features to a biome?",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "neoforge",
+            "--db",
+            str(db),
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "MCAI_TEST_MISSING_LLM_KEY" in out
+    assert "## Key findings" in out
+
+
+def test_ask_uses_configured_provider(tmp_path, monkeypatch, capsys):
+    db = _add_doc(tmp_path, capsys, "Biome modifiers add features to biomes.")
+
+    class FakeProvider:
+        name = "fake"
+        model = "fake-model"
+
+        def complete(self, messages, *, max_tokens, temperature):
+            assert "Requested loader: neoforge" in messages[1].content
+            return "Use a biome modifier to add features to a biome [1]."
+
+    monkeypatch.setattr(
+        "mcai.knowledge.cli.create_llm_provider", lambda settings: FakeProvider()
+    )
+    code = main(
+        [
+            "ask",
+            "How do I add features to a biome?",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "neoforge",
+            "--db",
+            str(db),
+            "--json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["used_llm"] is True
+    assert payload["provider"] == "fake"
+    assert payload["mode"] == "llm (fake:fake-model)"
+    assert "## Sources" in payload["answer"]
+
+
+def test_ask_requires_version_and_loader():
+    with pytest.raises(SystemExit):
+        main(["ask", "How do I create a biome?"])

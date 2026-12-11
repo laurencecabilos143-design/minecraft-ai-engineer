@@ -399,3 +399,63 @@ def test_embedding_api_key_env_must_be_a_name():
 
     with pytest.raises(ConfigError, match="environment variable name"):
         EmbeddingSettings(api_key_env="not a name")
+
+
+def test_llm_defaults_and_to_dict():
+    settings = Settings()
+    assert settings.llm.provider == "none"
+    assert settings.llm.model == "gpt-4o-mini"
+    assert settings.llm.enabled is False
+    assert settings.to_dict()["llm"]["provider"] == "none"
+    assert "api_key" not in settings.to_dict()["llm"]
+
+
+def test_llm_toml(tmp_path):
+    path = _write_config(
+        tmp_path,
+        """
+[llm]
+provider = "openai"
+model = "test-model"
+base_url = "https://llm.example.com/v1"
+api_key_env = "TEST_LLM_KEY"
+timeout_seconds = 12
+max_tokens = 256
+temperature = 0.1
+max_sources = 4
+max_source_chars = 1200
+""",
+    )
+    settings = load_settings(path, env={})
+    assert settings.llm.provider == "openai"
+    assert settings.llm.model == "test-model"
+    assert settings.llm.base_url == "https://llm.example.com/v1"
+    assert settings.llm.api_key_env == "TEST_LLM_KEY"
+    assert settings.llm.max_tokens == 256
+    assert settings.llm.temperature == 0.1
+    assert settings.llm.max_sources == 4
+
+
+def test_llm_env_overrides():
+    settings = load_settings(
+        env={
+            "MCAI_LLM_PROVIDER": "openai",
+            "MCAI_LLM_MODEL": "env-model",
+            "MCAI_LLM_BASE_URL": "https://env.example.com/v1",
+            "MCAI_LLM_API_KEY_ENV": "ENV_LLM_KEY",
+            "MCAI_LLM_MAX_TOKENS": "99",
+            "MCAI_LLM_TEMPERATURE": "0.5",
+        }
+    )
+    assert settings.llm.provider == "openai"
+    assert settings.llm.model == "env-model"
+    assert settings.llm.base_url == "https://env.example.com/v1"
+    assert settings.llm.api_key_env == "ENV_LLM_KEY"
+    assert settings.llm.max_tokens == 99
+    assert settings.llm.temperature == 0.5
+
+
+def test_unknown_llm_key_raises(tmp_path):
+    path = _write_config(tmp_path, "[llm]\nbogus = 1\n")
+    with pytest.raises(ConfigError, match="unknown llm config keys"):
+        load_settings(path, env={})
