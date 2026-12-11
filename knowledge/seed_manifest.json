@@ -1,0 +1,1303 @@
+[
+  {
+    "chunk_count": 2,
+    "content_hash": "da44290bd9ef4a6f796c75046f0fe27dc360bf7c2137da795b5765d92230ed53",
+    "id": 41,
+    "loader": "forge",
+    "metadata": {
+      "channel": "Modding by Kaupenjoe",
+      "topics": [
+        "forge",
+        "biome",
+        "terrablender",
+        "worldgen"
+      ],
+      "transcript_file": "forge_1.20.1_custom_biomes_43.txt",
+      "transcript_scope": "excerpt",
+      "transcript_source": "file",
+      "video_title": "Forge Modding Tutorial - Minecraft 1.20.1: CUSTOM BIOMES | #43",
+      "video_url": "https://www.youtube.com/watch?v=ocWfvR5ovrM"
+    },
+    "minecraft_version": "1.20.1",
+    "publisher": "Modding by Kaupenjoe",
+    "retrieved_at": "2026-12-11T06:21:47Z",
+    "source_type": "youtube",
+    "title": "Forge Modding Tutorial - Minecraft 1.20.1: CUSTOM BIOMES | #43",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://www.youtube.com/watch?v=ocWfvR5ovrM",
+    "verification": "unverified"
+  },
+  {
+    "chunk_count": 1,
+    "content_hash": "2c4abd94a1f5ef8598b6bc499b052d7c5ec0f388a3a8890e88c79551946a863e",
+    "id": 40,
+    "loader": "neoforge",
+    "metadata": {
+      "channel": "Modding by Kaupenjoe",
+      "topics": [
+        "neoforge",
+        "vegetation",
+        "biome_modifier",
+        "worldgen"
+      ],
+      "transcript_file": "neoforge_1.21.1_bush_generation_38.txt",
+      "transcript_scope": "excerpt",
+      "transcript_source": "file",
+      "video_title": "NeoForge Modding Tutorial - Minecraft 1.21.1: Bush Generation | #38",
+      "video_url": "https://www.youtube.com/watch?v=nZC176FOMX8"
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "Modding by Kaupenjoe",
+    "retrieved_at": "2026-12-11T06:21:47Z",
+    "source_type": "youtube",
+    "title": "NeoForge Modding Tutorial - Minecraft 1.21.1: Bush Generation | #38",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://www.youtube.com/watch?v=nZC176FOMX8",
+    "verification": "unverified"
+  },
+  {
+    "chunk_count": 3,
+    "content_hash": "080e87af6a8a7ca986cd2e7e167384c1bc01092ceb87464bd56bbcd0c7b51bc6",
+    "id": 39,
+    "loader": "neoforge",
+    "metadata": {
+      "channel": "Modding by Kaupenjoe",
+      "topics": [
+        "neoforge",
+        "tree",
+        "configured_feature",
+        "worldgen"
+      ],
+      "transcript_file": "neoforge_1.21.1_custom_tree_35.txt",
+      "transcript_scope": "excerpt",
+      "transcript_source": "file",
+      "video_title": "NeoForge Modding Tutorial - Minecraft 1.21.1: Custom Tree | #35",
+      "video_url": "https://www.youtube.com/watch?v=UBYntJHQmgA"
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "Modding by Kaupenjoe",
+    "retrieved_at": "2026-12-11T06:21:47Z",
+    "source_type": "youtube",
+    "title": "NeoForge Modding Tutorial - Minecraft 1.21.1: Custom Tree | #35",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://www.youtube.com/watch?v=UBYntJHQmgA",
+    "verification": "unverified"
+  },
+  {
+    "chunk_count": 3,
+    "content_hash": "d9d2cffced6c635f38bc1d0fc37db00513fd1a8efa79af85fde8b1217671a1fc",
+    "id": 38,
+    "loader": "neoforge",
+    "metadata": {
+      "channel": "Modding by Kaupenjoe",
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "configured_feature",
+        "placed_feature"
+      ],
+      "transcript_file": "neoforge_1.21.1_basic_worldgen_33.txt",
+      "transcript_scope": "excerpt",
+      "transcript_source": "file",
+      "video_title": "NeoForge Modding Tutorial - Minecraft 1.21.1: Basic World Gen Setup | #33",
+      "video_url": "https://www.youtube.com/watch?v=_eJEh5riZbY"
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "Modding by Kaupenjoe",
+    "retrieved_at": "2026-12-11T06:21:47Z",
+    "source_type": "youtube",
+    "title": "NeoForge Modding Tutorial - Minecraft 1.21.1: Basic World Gen Setup | #33",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://www.youtube.com/watch?v=_eJEh5riZbY",
+    "verification": "unverified"
+  },
+  {
+    "chunk_count": 4,
+    "content_hash": "6e41ffd94795cb3837179f4fb941ea826413477b8c9e110a688717882835f185",
+    "id": 37,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/ModifiableStructureInfo.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "55371a81f9736bca47bb67135056d79619dd0084",
+      "size_bytes": 4011,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:47Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/ModifiableStructureInfo.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/ModifiableStructureInfo.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 6,
+    "content_hash": "5ccf8c830fc4669f1d333870f3d697ae87e8b27f73d725a617df232360cf2277",
+    "id": 36,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/ModifiableBiomeInfo.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "74d844fdbf5b2783824282f0f6f6cc45a7c7f49f",
+      "size_bytes": 6653,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:46Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/ModifiableBiomeInfo.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/ModifiableBiomeInfo.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 2,
+    "content_hash": "fd050124d29631731ead8cfc6fbb483035ddf7a271ffe024eebcc4617c08cbc1",
+    "id": 35,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/MobSpawnSettingsBuilder.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "6b4f6b0de170ef7af1065629b06e8332c581b731",
+      "size_bytes": 1927,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:45Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/MobSpawnSettingsBuilder.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/MobSpawnSettingsBuilder.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 3,
+    "content_hash": "3470776c3457ee0f3008c7af66d9317e8c6b6451c79627e8eb4b54fe6de8af51",
+    "id": 34,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/LevelChunkAuxiliaryLightManager.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "d86f5c6be231095e749a9164fb2397f53c16ad52",
+      "size_bytes": 3252,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:44Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/LevelChunkAuxiliaryLightManager.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/LevelChunkAuxiliaryLightManager.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 4,
+    "content_hash": "3a7d9e1fd1e10b3967b7dcb666f640343448262fbe33b60e289bd7a6e61b8bb1",
+    "id": 33,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/ClimateSettingsBuilder.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "9162dccc2eda2f74d72ee90b5dedbfef479a4bca",
+      "size_bytes": 4394,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:43Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/ClimateSettingsBuilder.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/ClimateSettingsBuilder.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 3,
+    "content_hash": "2071e0d04a2e7ec8fb2915104b1c3c63e836536300cbe4808e63226b1643f7e9",
+    "id": 32,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/BiomeSpecialEffectsBuilder.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "083d3863c5e6a6de7e2b4989eff31ac1315b6c41",
+      "size_bytes": 3544,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:42Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/BiomeSpecialEffectsBuilder.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/BiomeSpecialEffectsBuilder.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 14,
+    "content_hash": "e596f78b1f03c19cc4a472d5cfc6fc86b2d12a587289295d77198e9040644249",
+    "id": 31,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/BiomeModifiers.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "9fd2b537020460618b622f0961d067e93ea4d5fd",
+      "size_bytes": 15749,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:41Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/BiomeModifiers.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/BiomeModifiers.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 3,
+    "content_hash": "52bd2cb82d6328c605c602f83a3be8ac453d0e2992eac6bae0061594c35cced3",
+    "id": 30,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/BiomeModifier.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "6330ff523e96acb3c11c869c07d3c23dbe89ef75",
+      "size_bytes": 3260,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:40Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/BiomeModifier.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/BiomeModifier.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 2,
+    "content_hash": "a633dfa2effd2f0d2d2143abb4c851c02f52ffa5ef60bbcd85179a7a3924a0c9",
+    "id": 29,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/BiomeGenerationSettingsBuilder.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "2a914d7cd826c4c7d5cd5a712104761a4bc83bf7",
+      "size_bytes": 1419,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:39Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/BiomeGenerationSettingsBuilder.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/BiomeGenerationSettingsBuilder.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 1,
+    "content_hash": "8eb8d148922f1e92b3ebc507fe7fc883296994151b405b0ab2c99994ed6e18b0",
+    "id": 28,
+    "loader": "neoforge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "LGPL-2.1",
+      "max_files": 10,
+      "path": "src/main/java/net/neoforged/neoforge/common/world/AuxiliaryLightManager.java",
+      "paths": [
+        "src/main/java/net/neoforged/neoforge/common/world/"
+      ],
+      "ref": "1.21.1",
+      "repo": "neoforged/NeoForge",
+      "sha": "cad731c3b8dc82091ea51c17a02438d14d46dd98",
+      "size_bytes": 777,
+      "topics": [
+        "neoforge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:38Z",
+    "source_type": "github",
+    "title": "neoforged/NeoForge: src/main/java/net/neoforged/neoforge/common/world/AuxiliaryLightManager.java",
+    "updated_at": "2026-12-11T06:21:47Z",
+    "url": "https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/world/AuxiliaryLightManager.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 1,
+    "content_hash": "17b0752232da351caff8836676a45b19bc1d26f409d3c789418905cdecfe83bd",
+    "id": 27,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/NoneBiomeModifier.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "0c0b27a76e66d21bc27c91d0fd9d74dfe6a94d26",
+      "size_bytes": 882,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:37Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/NoneBiomeModifier.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/NoneBiomeModifier.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 4,
+    "content_hash": "22e1b3fe8e91a308cfa643194375f746d3a296ca5fc058acaee80762a1dc72c4",
+    "id": 26,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/ModifiableStructureInfo.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "2537ad890fb485435083af08a47b97ab933d3c11",
+      "size_bytes": 4384,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:36Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/ModifiableStructureInfo.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/ModifiableStructureInfo.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 5,
+    "content_hash": "26b7aa9488a4d5b00b123f362d68ca44d770ecebb922b0f52fa670856d56255d",
+    "id": 25,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/ModifiableBiomeInfo.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "897386bec646b77f49971085f8de577c204b66e6",
+      "size_bytes": 6081,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:35Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/ModifiableBiomeInfo.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/ModifiableBiomeInfo.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 2,
+    "content_hash": "b4a96a5ea254798319a0741ddfb7d18ac618a463c5e72cd374329244cabbdb86",
+    "id": 24,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/MobSpawnSettingsBuilder.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "ce17de0a6bc26a8384b68019c08822b4d6a8ddad",
+      "size_bytes": 1724,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:34Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/MobSpawnSettingsBuilder.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/MobSpawnSettingsBuilder.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 23,
+    "content_hash": "f5814fa368e3498be793d055abee217deb378d185b5829cce693bad857f43011",
+    "id": 23,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/ForgeChunkManager.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "86a76bc3eca21c96498aaf6dadf454637e070975",
+      "size_bytes": 26054,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:33Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/ForgeChunkManager.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/ForgeChunkManager.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 10,
+    "content_hash": "ada83c58bb7c38cba5f640c123a5185dfeaa18134dad5b74e7dfbe541584d11d",
+    "id": 22,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/ForgeBiomeModifiers.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "be5257d7bd782b3e1975d1979d6e64dea753a00c",
+      "size_bytes": 11073,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:32Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/ForgeBiomeModifiers.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/ForgeBiomeModifiers.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 4,
+    "content_hash": "290f1f9ebf61bff83c17fc2e456e29b6b3e442ead3cdf923c9c07c773e2c77b2",
+    "id": 21,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/ClimateSettingsBuilder.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "af9164b282221eb7ac345f7e858482a1191c2d8d",
+      "size_bytes": 4273,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:31Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/ClimateSettingsBuilder.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/ClimateSettingsBuilder.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 3,
+    "content_hash": "b024da1e9e432f3afa0e43c3de359b9d3c4b329489c7ce03db773ab2db8206c0",
+    "id": 20,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/BiomeSpecialEffectsBuilder.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "ce0832a2a09b75fac006a8d11eb4bc0f321f6238",
+      "size_bytes": 3600,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:30Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/BiomeSpecialEffectsBuilder.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/BiomeSpecialEffectsBuilder.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 3,
+    "content_hash": "835b8029465720ad35e8945ac04641913123bd6968908458d169a2ffd0598f72",
+    "id": 19,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/BiomeModifier.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "07d17e4d9f03379f8384444a3661124acc7097ca",
+      "size_bytes": 3295,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:29Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/BiomeModifier.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/BiomeModifier.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 2,
+    "content_hash": "aa82a11cf0997c34da2ea4b379f109f4eccf9a069f748ff95c71dd2758d2535e",
+    "id": 18,
+    "loader": "forge",
+    "metadata": {
+      "extensions": [
+        ".java"
+      ],
+      "license": "NOASSERTION",
+      "max_files": 10,
+      "path": "src/main/java/net/minecraftforge/common/world/BiomeGenerationSettingsBuilder.java",
+      "paths": [
+        "src/main/java/net/minecraftforge/common/world/"
+      ],
+      "ref": "1.20.x",
+      "repo": "MinecraftForge/MinecraftForge",
+      "sha": "42ca795153e2ca804aa5c53430cf311f39f3c954",
+      "size_bytes": 1418,
+      "topics": [
+        "forge",
+        "worldgen",
+        "biome",
+        "source"
+      ],
+      "tree_truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:28Z",
+    "source_type": "github",
+    "title": "MinecraftForge/MinecraftForge: src/main/java/net/minecraftforge/common/world/BiomeGenerationSettingsBuilder.java",
+    "updated_at": "2026-12-11T06:21:37Z",
+    "url": "https://github.com/MinecraftForge/MinecraftForge/blob/1.20.x/src/main/java/net/minecraftforge/common/world/BiomeGenerationSettingsBuilder.java",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 52,
+    "content_hash": "28d29849f3857e3af06abd93570cb4ea252e8450edf822daedda9fe552b25fb0",
+    "id": 17,
+    "loader": "gradle",
+    "metadata": {
+      "bytes": 229903,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "docs.gradle.org",
+      "final_url": "https://docs.gradle.org/current/userguide/building_java_projects.html",
+      "status": 200,
+      "topics": [
+        "gradle",
+        "java",
+        "build"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "general",
+    "publisher": "Gradle",
+    "retrieved_at": "2026-12-11T06:21:27Z",
+    "source_type": "gradle_docs",
+    "title": "Building Java Projects - Gradle",
+    "updated_at": "2026-12-11T06:21:27Z",
+    "url": "https://docs.gradle.org/current/userguide/building_java_projects.html",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 40,
+    "content_hash": "e7f3d7a424258632612edb4133d288d3ec801858bcf670449c2aae7fc2cc8b6d",
+    "id": 16,
+    "loader": "gradle",
+    "metadata": {
+      "bytes": 230935,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "docs.gradle.org",
+      "final_url": "https://docs.gradle.org/current/userguide/java_plugin.html",
+      "status": 200,
+      "topics": [
+        "gradle",
+        "java",
+        "build"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "general",
+    "publisher": "Gradle",
+    "retrieved_at": "2026-12-11T06:21:26Z",
+    "source_type": "gradle_docs",
+    "title": "Java Plugin - Gradle",
+    "updated_at": "2026-12-11T06:21:26Z",
+    "url": "https://docs.gradle.org/current/userguide/java_plugin.html",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 12,
+    "content_hash": "5d33389626fd2ef3175766a78ac8e3de5bfb662114d1867e6a64a72e12ae9c60",
+    "id": 15,
+    "loader": "gradle",
+    "metadata": {
+      "bytes": 159142,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "docs.gradle.org",
+      "final_url": "https://docs.gradle.org/current/userguide/userguide.html",
+      "status": 200,
+      "topics": [
+        "gradle",
+        "build"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "general",
+    "publisher": "Gradle",
+    "retrieved_at": "2026-12-11T06:21:25Z",
+    "source_type": "gradle_docs",
+    "title": "Gradle User Manual",
+    "updated_at": "2026-12-11T06:21:25Z",
+    "url": "https://docs.gradle.org/current/userguide/userguide.html",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 3,
+    "content_hash": "724abc837569d251faa410a9fbebb7b81311dea57c2475b1d85c5a4d127a3bc1",
+    "id": 14,
+    "loader": "java",
+    "metadata": {
+      "bytes": 19303,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "docs.oracle.com",
+      "final_url": "https://docs.oracle.com/javase/tutorial/java/generics/index.html",
+      "status": 200,
+      "topics": [
+        "java",
+        "generics"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "general",
+    "publisher": "Oracle",
+    "retrieved_at": "2026-12-11T06:21:25Z",
+    "source_type": "java_docs",
+    "title": "Generics - Java Tutorials",
+    "updated_at": "2026-12-11T06:21:25Z",
+    "url": "https://docs.oracle.com/javase/tutorial/java/generics/index.html",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 47,
+    "content_hash": "1f1ea30efac229ff690ef2471b6d03da1bf73c836d66bcb11917bc2d49c882ff",
+    "id": 13,
+    "loader": "java",
+    "metadata": {
+      "bytes": 128547,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "docs.oracle.com",
+      "final_url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html",
+      "status": 200,
+      "topics": [
+        "java",
+        "collections"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "general",
+    "publisher": "Oracle",
+    "retrieved_at": "2026-12-11T06:21:24Z",
+    "source_type": "java_docs",
+    "title": "List - Java SE 21 API",
+    "updated_at": "2026-12-11T06:21:24Z",
+    "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 23,
+    "content_hash": "476a9a62889fda46c8a74d5d1f41f080232514802ff0bbdb06b024317cb4d48e",
+    "id": 12,
+    "loader": "java",
+    "metadata": {
+      "bytes": 48697,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "docs.oracle.com",
+      "final_url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html",
+      "status": 200,
+      "topics": [
+        "java",
+        "api"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "general",
+    "publisher": "Oracle",
+    "retrieved_at": "2026-12-11T06:21:23Z",
+    "source_type": "java_docs",
+    "title": "Object - Java SE 21 API",
+    "updated_at": "2026-12-11T06:21:23Z",
+    "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 9,
+    "content_hash": "2fa833ec9d20df892dacc05541cc40190200f45ed632cb3c87075026d880b0dd",
+    "id": 11,
+    "loader": "forge",
+    "metadata": {
+      "bytes": 31991,
+      "cache_hit": false,
+      "content_type": "text/html",
+      "domain": "docs.minecraftforge.net",
+      "final_url": "https://docs.minecraftforge.net/en/1.20.x/resources/server/tags/",
+      "status": 200,
+      "topics": [
+        "tags",
+        "biome",
+        "worldgen"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:23Z",
+    "source_type": "official_docs",
+    "title": "Tags - Forge Docs 1.20.x",
+    "updated_at": "2026-12-11T06:21:23Z",
+    "url": "https://docs.minecraftforge.net/en/1.20.x/resources/server/tags",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 10,
+    "content_hash": "cb19805ae8f3413d63bb76e978c55463e2eb1b3aabb030d80e58910c476df2c1",
+    "id": 10,
+    "loader": "forge",
+    "metadata": {
+      "bytes": 34251,
+      "cache_hit": false,
+      "content_type": "text/html",
+      "domain": "docs.minecraftforge.net",
+      "final_url": "https://docs.minecraftforge.net/en/latest/resources/server/tags/",
+      "status": 200,
+      "topics": [
+        "tags",
+        "biome",
+        "worldgen"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "1.21.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:22Z",
+    "source_type": "official_docs",
+    "title": "Tags - Forge Docs",
+    "updated_at": "2026-12-11T06:21:22Z",
+    "url": "https://docs.minecraftforge.net/en/latest/resources/server/tags",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 16,
+    "content_hash": "d0154ecc9d6e73ef7ad008ff2baedddc82d86124b4fab8b58d0f2cc88c853bd8",
+    "id": 9,
+    "loader": "forge",
+    "metadata": {
+      "bytes": 40469,
+      "cache_hit": false,
+      "content_type": "text/html",
+      "domain": "docs.minecraftforge.net",
+      "final_url": "https://docs.minecraftforge.net/en/latest/concepts/registries/",
+      "status": 200,
+      "topics": [
+        "registry",
+        "worldgen"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "1.21.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:21Z",
+    "source_type": "official_docs",
+    "title": "Registries - Forge Docs",
+    "updated_at": "2026-12-11T06:21:21Z",
+    "url": "https://docs.minecraftforge.net/en/latest/concepts/registries",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 2,
+    "content_hash": "fdb214fc7b9f04b59ab336feddbf827fcd12bd8f1b0d375e8819760683828e3a",
+    "id": 8,
+    "loader": "forge",
+    "metadata": {
+      "bytes": 21742,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "docs.minecraftforge.net",
+      "final_url": "https://docs.minecraftforge.net/en/1.20.x/",
+      "status": 200,
+      "topics": [
+        "forge",
+        "modding"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "1.20.x",
+    "publisher": "MinecraftForge",
+    "retrieved_at": "2026-12-11T06:21:20Z",
+    "source_type": "official_docs",
+    "title": "Forge Documentation 1.20.x",
+    "updated_at": "2026-12-11T06:21:20Z",
+    "url": "https://docs.minecraftforge.net/en/1.20.x/",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 19,
+    "content_hash": "ace6c40e404481584bd2703f0ec80bac71a7ba269c6acd35204082d597588797",
+    "id": 7,
+    "loader": "neoforge",
+    "metadata": {
+      "bytes": 141430,
+      "cache_hit": false,
+      "content_type": "text/html",
+      "domain": "docs.neoforged.net",
+      "final_url": "https://docs.neoforged.net/docs/1.21.1/concepts/registries/",
+      "status": 200,
+      "topics": [
+        "registry",
+        "worldgen"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:20Z",
+    "source_type": "official_docs",
+    "title": "Registries - NeoForge Docs",
+    "updated_at": "2026-12-11T06:21:20Z",
+    "url": "https://docs.neoforged.net/docs/1.21.1/concepts/registries",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 16,
+    "content_hash": "597b2bb5df8353c3c659315cb898863cf46911d13d360fc52e8802650c707ed6",
+    "id": 6,
+    "loader": "neoforge",
+    "metadata": {
+      "bytes": 62438,
+      "cache_hit": false,
+      "content_type": "text/html",
+      "domain": "docs.neoforged.net",
+      "final_url": "https://docs.neoforged.net/docs/1.21.1/resources/",
+      "status": 200,
+      "topics": [
+        "datapack",
+        "resources",
+        "worldgen"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:19Z",
+    "source_type": "official_docs",
+    "title": "Resources - NeoForge Docs",
+    "updated_at": "2026-12-11T06:21:19Z",
+    "url": "https://docs.neoforged.net/docs/1.21.1/resources",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 14,
+    "content_hash": "5566dd6f04e053c2f84038149f1f734dc9b3758390b8f8bdd80ebd5464ff21d2",
+    "id": 5,
+    "loader": "neoforge",
+    "metadata": {
+      "bytes": 43039,
+      "cache_hit": false,
+      "content_type": "text/html",
+      "domain": "docs.neoforged.net",
+      "final_url": "https://docs.neoforged.net/docs/worldgen/chunkgeneration/",
+      "status": 200,
+      "topics": [
+        "worldgen",
+        "chunk",
+        "terrain"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "1.21.x",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:18Z",
+    "source_type": "official_docs",
+    "title": "Chunk Generation - NeoForge Docs",
+    "updated_at": "2026-12-11T06:21:18Z",
+    "url": "https://docs.neoforged.net/docs/worldgen/chunkgeneration",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 30,
+    "content_hash": "851f8db5f37f110477edf6e9be14b6366651fe1596260af0e8f67143bcfe7323",
+    "id": 4,
+    "loader": "neoforge",
+    "metadata": {
+      "bytes": 247325,
+      "cache_hit": false,
+      "content_type": "text/html",
+      "domain": "docs.neoforged.net",
+      "final_url": "https://docs.neoforged.net/docs/1.21.1/worldgen/biomemodifier/",
+      "status": 200,
+      "topics": [
+        "biome",
+        "biome_modifier",
+        "worldgen"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "1.21.1",
+    "publisher": "NeoForged",
+    "retrieved_at": "2026-12-11T06:21:17Z",
+    "source_type": "official_docs",
+    "title": "Biome Modifiers - NeoForge Docs",
+    "updated_at": "2026-12-11T06:21:17Z",
+    "url": "https://docs.neoforged.net/docs/1.21.1/worldgen/biomemodifier",
+    "verification": "verified"
+  },
+  {
+    "chunk_count": 42,
+    "content_hash": "31176d4919fe66e02334179a9711fb30a55375f755713de6410b2dfc76d3ff93",
+    "id": 3,
+    "loader": "vanilla",
+    "metadata": {
+      "bytes": 398895,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "minecraft.wiki",
+      "final_url": "https://minecraft.wiki/w/Tree",
+      "status": 200,
+      "topics": [
+        "tree",
+        "vegetation",
+        "vanilla"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "general",
+    "publisher": "Minecraft Wiki",
+    "retrieved_at": "2026-12-11T06:21:16Z",
+    "source_type": "wiki",
+    "title": "Tree - Minecraft Wiki",
+    "updated_at": "2026-12-11T06:21:16Z",
+    "url": "https://minecraft.wiki/w/Tree",
+    "verification": "community"
+  },
+  {
+    "chunk_count": 50,
+    "content_hash": "d0b170c013f51e389b9e8f5c2ac6c5e94bec4cf4f7f322d7d7922970a72be13e",
+    "id": 2,
+    "loader": "vanilla",
+    "metadata": {
+      "bytes": 485097,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "minecraft.wiki",
+      "final_url": "https://minecraft.wiki/w/World_generation",
+      "status": 200,
+      "topics": [
+        "worldgen",
+        "terrain",
+        "vanilla"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "general",
+    "publisher": "Minecraft Wiki",
+    "retrieved_at": "2026-12-11T06:21:15Z",
+    "source_type": "wiki",
+    "title": "World generation - Minecraft Wiki",
+    "updated_at": "2026-12-11T06:21:15Z",
+    "url": "https://minecraft.wiki/w/World_generation",
+    "verification": "community"
+  },
+  {
+    "chunk_count": 96,
+    "content_hash": "f96936957e8b8d466d4c0364cdf1b6594518adece58df0d3e8da84ebf1801078",
+    "id": 1,
+    "loader": "vanilla",
+    "metadata": {
+      "bytes": 724811,
+      "cache_hit": true,
+      "content_type": "text/html",
+      "domain": "minecraft.wiki",
+      "final_url": "https://minecraft.wiki/w/Biome",
+      "status": 200,
+      "topics": [
+        "biome",
+        "worldgen",
+        "vanilla"
+      ],
+      "truncated": false
+    },
+    "minecraft_version": "general",
+    "publisher": "Minecraft Wiki",
+    "retrieved_at": "2026-12-11T06:21:14Z",
+    "source_type": "wiki",
+    "title": "Biome - Minecraft Wiki",
+    "updated_at": "2026-12-11T06:21:15Z",
+    "url": "https://minecraft.wiki/w/Biome",
+    "verification": "community"
+  }
+]

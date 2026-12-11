@@ -9,12 +9,14 @@ from typing import Any, Mapping
 
 from mcai.errors import ConfigError
 
-from .models import ExecutionPolicy, Settings
+from .models import ExecutionPolicy, KnowledgeSettings, Settings
 
 ENV_CONFIG_PATH = "MCAI_CONFIG"
 DEFAULT_CONFIG_RELATIVE_PATH = Path("config") / "mcai.toml"
 
-_TOP_LEVEL_KEYS = frozenset({"environment", "log_level", "log_format", "execution"})
+_TOP_LEVEL_KEYS = frozenset(
+    {"environment", "log_level", "log_format", "execution", "knowledge"}
+)
 _EXECUTION_KEYS = frozenset(
     {
         "allowed_executables",
@@ -23,6 +25,21 @@ _EXECUTION_KEYS = frozenset(
         "max_output_bytes",
         "env_allowlist",
         "workspace_root",
+    }
+)
+_KNOWLEDGE_KEYS = frozenset(
+    {
+        "database_path",
+        "cache_dir",
+        "user_agent",
+        "request_timeout_seconds",
+        "request_delay_seconds",
+        "cache_ttl_seconds",
+        "max_download_bytes",
+        "max_github_files",
+        "chunk_size",
+        "chunk_overlap",
+        "allowed_domains",
     }
 )
 
@@ -74,14 +91,19 @@ def _read_toml(path: Path) -> dict[str, Any]:
         raise ConfigError(f"cannot read config file {path}: {exc}") from exc
 
 
+def _section(data: dict[str, Any], name: str) -> dict[str, Any]:
+    value = data.get(name, {})
+    if value is None:
+        value = {}
+    if not isinstance(value, dict):
+        raise ConfigError(f"{name} must be a table/section")
+    return dict(value)
+
+
 def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     result = dict(data)
-    execution_raw = result.get("execution", {})
-    if execution_raw is None:
-        execution_raw = {}
-    if not isinstance(execution_raw, dict):
-        raise ConfigError("execution must be a table/section")
-    execution = dict(execution_raw)
+    execution = _section(result, "execution")
+    knowledge = _section(result, "knowledge")
 
     for env_name, key in (
         ("MCAI_ENVIRONMENT", "environment"),
@@ -110,7 +132,54 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
             "MCAI_EXEC_MAX_OUTPUT", env["MCAI_EXEC_MAX_OUTPUT"]
         )
 
+    if "MCAI_KNOWLEDGE_DB" in env:
+        knowledge["database_path"] = _require_non_empty(
+            "MCAI_KNOWLEDGE_DB", env["MCAI_KNOWLEDGE_DB"]
+        )
+    if "MCAI_KNOWLEDGE_CACHE_DIR" in env:
+        knowledge["cache_dir"] = _require_non_empty(
+            "MCAI_KNOWLEDGE_CACHE_DIR", env["MCAI_KNOWLEDGE_CACHE_DIR"]
+        )
+    if "MCAI_KNOWLEDGE_USER_AGENT" in env:
+        knowledge["user_agent"] = _require_non_empty(
+            "MCAI_KNOWLEDGE_USER_AGENT", env["MCAI_KNOWLEDGE_USER_AGENT"]
+        )
+    if "MCAI_KNOWLEDGE_TIMEOUT" in env:
+        knowledge["request_timeout_seconds"] = _parse_float(
+            "MCAI_KNOWLEDGE_TIMEOUT", env["MCAI_KNOWLEDGE_TIMEOUT"]
+        )
+    if "MCAI_KNOWLEDGE_DELAY" in env:
+        knowledge["request_delay_seconds"] = _parse_float(
+            "MCAI_KNOWLEDGE_DELAY", env["MCAI_KNOWLEDGE_DELAY"]
+        )
+    if "MCAI_KNOWLEDGE_CACHE_TTL" in env:
+        knowledge["cache_ttl_seconds"] = _parse_int(
+            "MCAI_KNOWLEDGE_CACHE_TTL", env["MCAI_KNOWLEDGE_CACHE_TTL"]
+        )
+    if "MCAI_KNOWLEDGE_MAX_DOWNLOAD" in env:
+        knowledge["max_download_bytes"] = _parse_int(
+            "MCAI_KNOWLEDGE_MAX_DOWNLOAD", env["MCAI_KNOWLEDGE_MAX_DOWNLOAD"]
+        )
+    if "MCAI_KNOWLEDGE_MAX_GITHUB_FILES" in env:
+        knowledge["max_github_files"] = _parse_int(
+            "MCAI_KNOWLEDGE_MAX_GITHUB_FILES",
+            env["MCAI_KNOWLEDGE_MAX_GITHUB_FILES"],
+        )
+    if "MCAI_KNOWLEDGE_CHUNK_SIZE" in env:
+        knowledge["chunk_size"] = _parse_int(
+            "MCAI_KNOWLEDGE_CHUNK_SIZE", env["MCAI_KNOWLEDGE_CHUNK_SIZE"]
+        )
+    if "MCAI_KNOWLEDGE_CHUNK_OVERLAP" in env:
+        knowledge["chunk_overlap"] = _parse_int(
+            "MCAI_KNOWLEDGE_CHUNK_OVERLAP", env["MCAI_KNOWLEDGE_CHUNK_OVERLAP"]
+        )
+    if "MCAI_KNOWLEDGE_ALLOWED_DOMAINS" in env:
+        knowledge["allowed_domains"] = _split_csv(
+            env["MCAI_KNOWLEDGE_ALLOWED_DOMAINS"]
+        )
+
     result["execution"] = execution
+    result["knowledge"] = knowledge
     return result
 
 
@@ -122,17 +191,18 @@ def _build_settings(data: dict[str, Any]) -> Settings:
     if unknown:
         raise ConfigError(f"unknown config keys: {', '.join(sorted(unknown))}")
 
-    execution_raw = data.get("execution", {})
-    if execution_raw is None:
-        execution_raw = {}
-    if not isinstance(execution_raw, dict):
-        raise ConfigError("execution must be a table/section")
-
+    execution_raw = _section(data, "execution")
     unknown_execution = set(execution_raw) - _EXECUTION_KEYS
     if unknown_execution:
         raise ConfigError(
-            "unknown execution config keys: "
-            + ", ".join(sorted(unknown_execution))
+            "unknown execution config keys: " + ", ".join(sorted(unknown_execution))
+        )
+
+    knowledge_raw = _section(data, "knowledge")
+    unknown_knowledge = set(knowledge_raw) - _KNOWLEDGE_KEYS
+    if unknown_knowledge:
+        raise ConfigError(
+            "unknown knowledge config keys: " + ", ".join(sorted(unknown_knowledge))
         )
 
     execution = ExecutionPolicy(
@@ -162,11 +232,61 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         ),
     )
 
+    knowledge = KnowledgeSettings(
+        database_path=_as_path(
+            knowledge_raw.get("database_path", "data/knowledge.db"),
+            "knowledge.database_path",
+        ),
+        cache_dir=_as_path(
+            knowledge_raw.get("cache_dir", "data/cache"),
+            "knowledge.cache_dir",
+        ),
+        user_agent=_as_str(
+            knowledge_raw.get("user_agent", "MinecraftAIEngineer/0.1 (+research)"),
+            "knowledge.user_agent",
+        ),
+        request_timeout_seconds=_as_float(
+            knowledge_raw.get("request_timeout_seconds", 30.0),
+            "knowledge.request_timeout_seconds",
+        ),
+        request_delay_seconds=_as_float(
+            knowledge_raw.get("request_delay_seconds", 1.0),
+            "knowledge.request_delay_seconds",
+        ),
+        cache_ttl_seconds=_as_int(
+            knowledge_raw.get("cache_ttl_seconds", 86400),
+            "knowledge.cache_ttl_seconds",
+        ),
+        max_download_bytes=_as_int(
+            knowledge_raw.get("max_download_bytes", 5_000_000),
+            "knowledge.max_download_bytes",
+        ),
+        max_github_files=_as_int(
+            knowledge_raw.get("max_github_files", 25),
+            "knowledge.max_github_files",
+        ),
+        chunk_size=_as_int(
+            knowledge_raw.get("chunk_size", 1200),
+            "knowledge.chunk_size",
+        ),
+        chunk_overlap=_as_int(
+            knowledge_raw.get("chunk_overlap", 200),
+            "knowledge.chunk_overlap",
+        ),
+        allowed_domains=_as_str_tuple(
+            knowledge_raw.get(
+                "allowed_domains", KnowledgeSettings().allowed_domains
+            ),
+            "knowledge.allowed_domains",
+        ),
+    )
+
     return Settings(
         environment=_as_str(data.get("environment", "development"), "environment"),
         log_level=_as_str(data.get("log_level", "INFO"), "log_level"),
         log_format=_as_str(data.get("log_format", "json"), "log_format"),
         execution=execution,
+        knowledge=knowledge,
     )
 
 
@@ -220,9 +340,13 @@ def _as_int(value: Any, name: str) -> int:
     return value
 
 
-def _as_optional_path(value: Any, name: str) -> Path | None:
-    if value is None:
-        return None
+def _as_path(value: Any, name: str) -> Path:
     if not isinstance(value, (str, Path)):
         raise ConfigError(f"{name} must be a path")
     return Path(value).expanduser()
+
+
+def _as_optional_path(value: Any, name: str) -> Path | None:
+    if value is None:
+        return None
+    return _as_path(value, name)

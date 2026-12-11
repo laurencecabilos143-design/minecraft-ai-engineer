@@ -22,12 +22,14 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: foundation utilities complete
+## 2. Current phase: knowledge foundation complete
 
-The repository contains documentation, conventions, and a tested Python control-plane
-foundation (`src/mcai/`): configuration management, structured logging, a safe command
-runner, CLI, tests, and CI. **No autonomous Minecraft capability is implemented.**
-Never describe a planned capability as if it already works.
+The repository contains documentation, conventions, a tested control-plane foundation,
+and a version-aware knowledge/research retrieval system (`src/mcai/knowledge/`): real
+source connectors, SQLite FTS5 storage, cited search, provenance, and version filters.
+**No autonomous Minecraft capability is implemented.** There is no LLM research agent,
+code generation, build loop, runtime, vision, or memory yet. Never describe a planned
+capability as if it already works.
 
 When reporting status, always separate:
 
@@ -109,11 +111,14 @@ minecraft-ai-engineer/
 │   ├── development-plan.md   # Phased build plan, milestones, status
 │   └── installation.md       # Install, configure, and use the control plane
 ├── src/mcai/
-│   ├── cli.py                # CLI: version, config show/check, run
+│   ├── cli.py                # CLI: version, config, run, knowledge
 │   ├── config/               # Settings, TOML/env loading, validation, secrets
 │   ├── logging/              # JSON/text structured logging, context, redaction
-│   └── execution/            # Policy enforcement and bounded command runner
-├── tests/                    # pytest suite (config, logging, execution, CLI)
+│   ├── execution/            # Policy enforcement and bounded command runner
+│   └── knowledge/            # Research connectors, FTS5 store, catalog, CLI
+├── knowledge/                # Real seed manifest and transcript excerpts
+├── data/                     # Local knowledge DB/cache (gitignored)
+├── tests/                    # pytest suite
 ├── .github/workflows/ci.yml  # CI: tests on Python 3.12 and 3.13
 └── (future, not yet created)
     ├── src/mcai/orchestrator/ # Task loop, scheduling, approvals
@@ -124,7 +129,6 @@ minecraft-ai-engineer/
     ├── src/mcai/interfaces/   # REST API, mobile PWA, chat integrations
     ├── sandbox/               # Container images (JDK, Gradle, Xvfb, Mesa)
     ├── workspaces/            # Generated mod projects (gitignored)
-    ├── data/                  # Knowledge base, embeddings, run artifacts (gitignored)
     └── scripts/
 ```
 
@@ -140,11 +144,18 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Phase 0 uses the Python standard library only (no runtime dependencies) | Keeps the foundation portable and reduces supply-chain surface; FastAPI/Pydantic remain planned for later phases. |
 | 2026-12-11 | Commands are deny-by-default, shell-free, allowlisted, and confined | Prevents accidental or injected execution; the runner is a guardrail, not a sandbox. |
 | 2026-12-11 | Secrets come only from the environment; logs redact secret-like keys and child env is filtered | Avoids committing or leaking credentials. |
+| 2026-12-11 | Phase 1 uses SQLite FTS5 lexical retrieval; semantic embeddings are deferred | FTS5 is in the Python standard library, version-aware, and testable; embeddings need a model/provider decision. |
+| 2026-12-11 | Sources carry exact version, version family, loader, and verification level | Prevents 1.20.x Forge knowledge from leaking into 1.21.x NeoForge answers and separates official docs from tutorials. |
+| 2026-12-11 | Web/GitHub connectors are allowlisted, bounded, cached, and rate-limited | Fetched content is untrusted; limits protect the host and keep retrieval reproducible. |
+| 2026-12-11 | YouTube tutorials are `unverified`; transcripts may be supplied manually | Tutorials can lag or simplify APIs; automatic YouTube access is often blocked. |
 
 ## 10. Known gaps
 
-- The control-plane foundation exists and is tested, but there are no agents, tools,
-  knowledge base, memory store, or model integrations yet.
+- The control-plane foundation and Phase 1 retrieval system exist and are tested.
+- No LLM research agent, semantic/vector retrieval, automatic source discovery, code
+  understanding, build loop, runtime, vision, memory store, or model integrations yet.
+- The knowledge database is local and gitignored; the curated catalog and provenance
+  manifest are committed, and `mcai knowledge bootstrap` reproduces the corpus.
 - No sandbox images exist yet.
 - Java/JDK and Gradle are not installed in the development environment yet.
 - All autonomous capability claims remain **Planned** until implemented and verified.

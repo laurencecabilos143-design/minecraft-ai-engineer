@@ -224,3 +224,89 @@ def test_redact_mapping_masks_nested_secrets():
 def test_execution_policy_rejects_none_entries():
     with pytest.raises(ConfigError, match="must be a list"):
         ExecutionPolicy(allowed_executables=None)  # type: ignore[arg-type]
+
+
+def test_knowledge_defaults():
+    settings = Settings()
+    assert str(settings.knowledge.database_path) == "data/knowledge.db"
+    assert settings.knowledge.chunk_size == 1200
+    assert settings.knowledge.chunk_overlap == 200
+    assert "docs.neoforged.net" in settings.knowledge.allowed_domains
+    assert settings.to_dict()["knowledge"]["chunk_size"] == 1200
+
+
+def test_knowledge_toml(tmp_path):
+    path = _write_config(
+        tmp_path,
+        f"""
+[knowledge]
+database_path = "{tmp_path / 'kb.db'}"
+cache_dir = "{tmp_path / 'cache'}"
+chunk_size = 800
+chunk_overlap = 100
+max_github_files = 7
+allowed_domains = ["example.com", "docs.example.com"]
+""",
+    )
+    settings = load_settings(path, env={})
+    assert settings.knowledge.database_path == tmp_path / "kb.db"
+    assert settings.knowledge.cache_dir == tmp_path / "cache"
+    assert settings.knowledge.chunk_size == 800
+    assert settings.knowledge.chunk_overlap == 100
+    assert settings.knowledge.max_github_files == 7
+    assert settings.knowledge.allowed_domains == ("example.com", "docs.example.com")
+
+
+def test_knowledge_env_overrides(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    settings = load_settings(
+        env={
+            "MCAI_KNOWLEDGE_DB": str(tmp_path / "env.db"),
+            "MCAI_KNOWLEDGE_CACHE_DIR": str(tmp_path / "env-cache"),
+            "MCAI_KNOWLEDGE_TIMEOUT": "9.5",
+            "MCAI_KNOWLEDGE_DELAY": "0",
+            "MCAI_KNOWLEDGE_CACHE_TTL": "60",
+            "MCAI_KNOWLEDGE_MAX_DOWNLOAD": "2048",
+            "MCAI_KNOWLEDGE_MAX_GITHUB_FILES": "3",
+            "MCAI_KNOWLEDGE_CHUNK_SIZE": "640",
+            "MCAI_KNOWLEDGE_CHUNK_OVERLAP": "64",
+            "MCAI_KNOWLEDGE_ALLOWED_DOMAINS": "example.com, docs.example.com",
+        }
+    )
+    knowledge = settings.knowledge
+    assert knowledge.database_path == tmp_path / "env.db"
+    assert knowledge.cache_dir == tmp_path / "env-cache"
+    assert knowledge.request_timeout_seconds == 9.5
+    assert knowledge.request_delay_seconds == 0.0
+    assert knowledge.cache_ttl_seconds == 60
+    assert knowledge.max_download_bytes == 2048
+    assert knowledge.max_github_files == 3
+    assert knowledge.chunk_size == 640
+    assert knowledge.chunk_overlap == 64
+    assert knowledge.allowed_domains == ("example.com", "docs.example.com")
+
+
+def test_unknown_knowledge_key_raises(tmp_path):
+    path = _write_config(tmp_path, "[knowledge]\nbogus = 1\n")
+    with pytest.raises(ConfigError, match="unknown knowledge config keys"):
+        load_settings(path, env={})
+
+
+def test_knowledge_chunk_overlap_must_be_smaller(tmp_path):
+    path = _write_config(tmp_path, "[knowledge]\nchunk_size = 100\nchunk_overlap = 100\n")
+    with pytest.raises(ConfigError, match="chunk_overlap"):
+        load_settings(path, env={})
+
+
+def test_knowledge_allowed_domains_reject_urls():
+    from mcai.config import KnowledgeSettings
+
+    with pytest.raises(ConfigError, match="hostname"):
+        KnowledgeSettings(allowed_domains=("https://example.com/path",))
+
+
+def test_knowledge_negative_delay_rejected():
+    from mcai.config import KnowledgeSettings
+
+    with pytest.raises(ConfigError, match="non-negative"):
+        KnowledgeSettings(request_delay_seconds=-1)

@@ -5,13 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "minecraft-ai-engineer"
 version = "0.1.0"
-description = "Control-plane foundation for the Minecraft AI Engineer system"
+description = "Control plane and research knowledge system for Minecraft AI Engineer"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+knowledge = ["youtube-transcript-api>=0.6"]
 
 [project.scripts]
 mcai = "mcai.cli:main"

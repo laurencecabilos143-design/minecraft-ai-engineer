@@ -17,3 +17,11 @@ class ExecutionError(McaiError):
 
 class CommandRejected(ExecutionError):
     """Raised when a command violates the execution policy."""
+
+
+class KnowledgeError(McaiError):
+    """Raised for invalid knowledge records or storage operations."""
+
+
+class ConnectorError(KnowledgeError):
+    """Raised when a research source cannot be fetched or parsed."""

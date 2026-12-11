@@ -61,6 +61,25 @@ DEFAULT_ENV_ALLOWLIST: tuple[str, ...] = (
     "GRADLE_USER_HOME",
 )
 
+DEFAULT_ALLOWED_DOMAINS: tuple[str, ...] = (
+    "minecraft.wiki",
+    "docs.neoforged.net",
+    "neoforged.net",
+    "docs.minecraftforge.net",
+    "minecraftforge.net",
+    "docs.oracle.com",
+    "docs.gradle.org",
+    "github.com",
+    "api.github.com",
+    "raw.githubusercontent.com",
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "youtu.be",
+    "minecraft.net",
+    "www.minecraft.net",
+)
+
 
 def _clean_tuple(values: Iterable[str], field_name: str) -> tuple[str, ...]:
     if isinstance(values, str) or values is None:
@@ -83,6 +102,31 @@ def _clean_tuple(values: Iterable[str], field_name: str) -> tuple[str, ...]:
             seen.add(value)
             cleaned.append(value)
     return tuple(cleaned)
+
+
+def _as_path(value: Any, field_name: str) -> Path:
+    if not isinstance(value, (str, Path)):
+        raise ConfigError(f"{field_name} must be a path")
+    return Path(value).expanduser()
+
+
+def _positive_number(value: Any, field_name: str, *, allow_zero: bool = False) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(f"{field_name} must be a number")
+    number = float(value)
+    if not math.isfinite(number) or number < 0 or (number == 0 and not allow_zero):
+        comparator = "non-negative" if allow_zero else "positive"
+        raise ConfigError(f"{field_name} must be a {comparator} finite number")
+    return number
+
+
+def _positive_int(value: Any, field_name: str, *, allow_zero: bool = False) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ConfigError(f"{field_name} must be an integer")
+    if value < 0 or (value == 0 and not allow_zero):
+        comparator = "non-negative" if allow_zero else "positive"
+        raise ConfigError(f"{field_name} must be a {comparator} integer")
+    return value
 
 
 @dataclass(frozen=True)
@@ -135,6 +179,111 @@ class ExecutionPolicy:
 
 
 @dataclass(frozen=True)
+class KnowledgeSettings:
+    """Settings for the version-aware research knowledge base."""
+
+    database_path: Path = Path("data/knowledge.db")
+    cache_dir: Path = Path("data/cache")
+    user_agent: str = "MinecraftAIEngineer/0.1 (+research)"
+    request_timeout_seconds: float = 30.0
+    request_delay_seconds: float = 1.0
+    cache_ttl_seconds: int = 86400
+    max_download_bytes: int = 5_000_000
+    max_github_files: int = 25
+    chunk_size: int = 1200
+    chunk_overlap: int = 200
+    allowed_domains: tuple[str, ...] = DEFAULT_ALLOWED_DOMAINS
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "database_path", _as_path(self.database_path, "knowledge.database_path")
+        )
+        object.__setattr__(
+            self, "cache_dir", _as_path(self.cache_dir, "knowledge.cache_dir")
+        )
+        if not isinstance(self.user_agent, str) or not self.user_agent.strip():
+            raise ConfigError("knowledge.user_agent must be a non-empty string")
+        if "\n" in self.user_agent or "\r" in self.user_agent:
+            raise ConfigError("knowledge.user_agent must be a single line")
+        object.__setattr__(self, "user_agent", self.user_agent.strip())
+        object.__setattr__(
+            self,
+            "request_timeout_seconds",
+            _positive_number(
+                self.request_timeout_seconds, "knowledge.request_timeout_seconds"
+            ),
+        )
+        object.__setattr__(
+            self,
+            "request_delay_seconds",
+            _positive_number(
+                self.request_delay_seconds,
+                "knowledge.request_delay_seconds",
+                allow_zero=True,
+            ),
+        )
+        object.__setattr__(
+            self,
+            "cache_ttl_seconds",
+            _positive_int(
+                self.cache_ttl_seconds, "knowledge.cache_ttl_seconds", allow_zero=True
+            ),
+        )
+        object.__setattr__(
+            self,
+            "max_download_bytes",
+            _positive_int(self.max_download_bytes, "knowledge.max_download_bytes"),
+        )
+        object.__setattr__(
+            self,
+            "max_github_files",
+            _positive_int(self.max_github_files, "knowledge.max_github_files"),
+        )
+        object.__setattr__(
+            self,
+            "chunk_size",
+            _positive_int(self.chunk_size, "knowledge.chunk_size"),
+        )
+        object.__setattr__(
+            self,
+            "chunk_overlap",
+            _positive_int(
+                self.chunk_overlap, "knowledge.chunk_overlap", allow_zero=True
+            ),
+        )
+        if self.chunk_overlap >= self.chunk_size:
+            raise ConfigError("knowledge.chunk_overlap must be smaller than chunk_size")
+        domains = _clean_tuple(self.allowed_domains, "knowledge.allowed_domains")
+        normalized: list[str] = []
+        for domain in domains:
+            lowered = domain.lower().lstrip("*.")
+            if "/" in lowered or ":" in lowered or " " in lowered:
+                raise ConfigError(
+                    f"knowledge.allowed_domains entry must be a hostname: {domain!r}"
+                )
+            if lowered not in normalized:
+                normalized.append(lowered)
+        if not normalized:
+            raise ConfigError("knowledge.allowed_domains must not be empty")
+        object.__setattr__(self, "allowed_domains", tuple(normalized))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "database_path": str(self.database_path),
+            "cache_dir": str(self.cache_dir),
+            "user_agent": self.user_agent,
+            "request_timeout_seconds": float(self.request_timeout_seconds),
+            "request_delay_seconds": float(self.request_delay_seconds),
+            "cache_ttl_seconds": self.cache_ttl_seconds,
+            "max_download_bytes": self.max_download_bytes,
+            "max_github_files": self.max_github_files,
+            "chunk_size": self.chunk_size,
+            "chunk_overlap": self.chunk_overlap,
+            "allowed_domains": list(self.allowed_domains),
+        }
+
+
+@dataclass(frozen=True)
 class Settings:
     """Resolved application settings."""
 
@@ -142,6 +291,7 @@ class Settings:
     log_level: str = "INFO"
     log_format: str = "json"
     execution: ExecutionPolicy = field(default_factory=ExecutionPolicy)
+    knowledge: KnowledgeSettings = field(default_factory=KnowledgeSettings)
 
     def __post_init__(self) -> None:
         environment = str(self.environment).lower()
@@ -167,6 +317,8 @@ class Settings:
 
         if not isinstance(self.execution, ExecutionPolicy):
             raise ConfigError("execution must be an ExecutionPolicy instance")
+        if not isinstance(self.knowledge, KnowledgeSettings):
+            raise ConfigError("knowledge must be a KnowledgeSettings instance")
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable representation of the settings."""
@@ -186,4 +338,5 @@ class Settings:
                     else None
                 ),
             },
+            "knowledge": self.knowledge.to_dict(),
         }

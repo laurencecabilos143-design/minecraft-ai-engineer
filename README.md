@@ -4,12 +4,12 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: Phase 0 foundation complete.**
-> The control plane now includes configuration management, structured logging, a safe
-> command runner, a pytest suite, and CI. **No autonomous Minecraft capability is
-> implemented yet** — research, code generation, building, world launching, vision,
-> and memory remain planned. See the status table in
-> [`docs/development-plan.md`](docs/development-plan.md).
+> **Status: Phase 1 knowledge foundation complete.**
+> The system now has a version-aware research knowledge base with real source
+> connectors (docs, GitHub, YouTube transcripts, local files), cited FTS5 search, and
+> provenance. **No autonomous Minecraft capability is implemented yet** — the research
+> agent, code generation, building, world launching, vision, and memory remain planned.
+> See the status table in [`docs/development-plan.md`](docs/development-plan.md).
 
 ---
 
@@ -28,15 +28,22 @@ not committed to this repository.
 
 Implemented and tested:
 
-- Python package `mcai` with a CLI (`mcai version`, `mcai config ...`, `mcai run ...`).
+- Python package `mcai` with a CLI (`mcai version`, `mcai config ...`, `mcai run ...`,
+  `mcai knowledge ...`).
 - Configuration from defaults, TOML, and `MCAI_*` environment variables.
 - Structured JSON/text logging with context binding and secret redaction.
 - Deny-by-default command runner: allowlist, no shell, timeouts, bounded output,
   working-directory confinement, and environment filtering.
-- 65 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- Version-aware knowledge base: SQLite FTS5, cited results, retrieval dates, source
+  URLs, verification levels, and version/loader filters.
+- Real source connectors for documentation pages, GitHub source, YouTube transcripts,
+  and local files, with domain allowlists, caching, rate limits, and bounded downloads.
+- A real seed corpus of 23 sources → 41 documents → 589 chunks (retrieved 2026-12-11).
+- 148 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
-**Not implemented yet:** documentation/GitHub/video research, Java code understanding
-and editing, Gradle builds, Minecraft world launching, screenshots and vision analysis,
+**Not implemented yet:** an LLM research agent that writes synthesized answers,
+semantic/vector retrieval, automatic source discovery, Java code understanding and
+editing, Gradle builds, Minecraft world launching, screenshots and vision analysis,
 autonomous iteration, memory, and the mobile interface.
 
 ## Quick start
@@ -46,10 +53,21 @@ python -m venv .venv && source .venv/bin/activate
 python -m pip install -e ".[dev]"
 mcai version
 python -m pytest -q
+
+mcai knowledge init
+mcai knowledge bootstrap          # real network retrieval
+mcai knowledge search "biome modifier" --version 1.21.1 --loader neoforge
 ```
 
 See [`docs/installation.md`](docs/installation.md) for configuration, the safe execution
 model, and the CLI reference.
+
+## Knowledge base
+
+The Phase 1 system stores real documentation, official source code, and tutorial
+transcripts in a version-aware SQLite FTS5 database. Every result includes its URL and
+retrieval date, and tutorial claims are marked unverified. See
+[`knowledge/README.md`](knowledge/README.md) for sources, provenance, and commands.
 
 ## Goals
 
@@ -162,10 +180,13 @@ minecraft-ai-engineer/
 │   ├── cli.py                # CLI entry point
 │   ├── config/               # Settings, TOML/env loading, secrets
 │   ├── logging/              # Structured logging and redaction
-│   └── execution/            # Policy and safe command runner
+│   ├── execution/            # Policy and safe command runner
+│   └── knowledge/            # Version-aware research and FTS5 storage
+├── knowledge/                # Real seed manifest and transcript excerpts
+├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
 ├── .github/workflows/ci.yml  # CI on Python 3.12 and 3.13
-└── (future) sandbox/, workspaces/, data/, scripts/
+└── (future) sandbox/, workspaces/, scripts/
 ```
 
 ## Documentation
@@ -176,13 +197,15 @@ minecraft-ai-engineer/
 | [`docs/architecture.md`](docs/architecture.md) | Detailed design of the planned systems. |
 | [`docs/development-plan.md`](docs/development-plan.md) | Phased build plan, milestones, and status. |
 | [`docs/installation.md`](docs/installation.md) | Install, configure, and use the control plane. |
+| [`knowledge/README.md`](knowledge/README.md) | Knowledge base, real sources, provenance, and research commands. |
 
 ## Roadmap summary
 
 | Phase | Focus | Status |
 |---|---|---|
 | 0 | Foundation: docs, conventions, control-plane utilities, tests, CI | Complete |
-| 1 | Knowledge ingestion and research agent | Planned |
+| 1 | Knowledge ingestion and cited retrieval | Complete (retrieval foundation) |
+| 1b | Semantic retrieval and research agent | Planned |
 | 2 | Code understanding and safe editing | Planned |
 | 3 | Build and compile loop (Forge/NeoForge) | Planned |
 | 4 | Headless Minecraft runtime and screenshots | Planned |

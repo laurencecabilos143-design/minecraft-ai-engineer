@@ -2,9 +2,11 @@
 
 from mcai.config.loader import find_config_path, load_settings
 from mcai.config.models import (
+    DEFAULT_ALLOWED_DOMAINS,
     DEFAULT_DENIED_EXECUTABLES,
     DEFAULT_ENV_ALLOWLIST,
     ExecutionPolicy,
+    KnowledgeSettings,
     Settings,
 )
 from mcai.config.secrets import (
@@ -15,9 +17,11 @@ from mcai.config.secrets import (
 )
 
 __all__ = [
+    "DEFAULT_ALLOWED_DOMAINS",
     "DEFAULT_DENIED_EXECUTABLES",
     "DEFAULT_ENV_ALLOWLIST",
     "ExecutionPolicy",
+    "KnowledgeSettings",
     "REDACTED",
     "Settings",
     "find_config_path",

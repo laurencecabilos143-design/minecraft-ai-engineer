@@ -1,9 +1,10 @@
 # Architecture
 
-> **Status: partially implemented.** The Phase 0 control-plane foundation
-> (configuration, structured logging, and safe command execution) is implemented in
-> `src/mcai/`. The autonomous components below — agents, research, code intelligence,
-> builds, runtime, vision, memory, and interfaces — remain planned. See
+> **Status: partially implemented.** The Phase 0 control-plane foundation and the
+> Phase 1 knowledge/retrieval foundation (real source connectors, SQLite FTS5 storage,
+> cited search, provenance, and version filters) are implemented in `src/mcai/`.
+> The autonomous components below — research agent, code intelligence, builds,
+> runtime, vision, memory, and interfaces — remain planned. See
 > [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
@@ -88,6 +89,25 @@ The runner enforces an allowlist, a denylist that wins, timeouts with process-gr
 kill, bounded output, working-directory confinement, and environment filtering. It is a
 guardrail, not a sandbox; container isolation remains required for real workloads.
 
+#### 4.1.2 Implemented knowledge and research system (Phase 1)
+
+| Module | Responsibility |
+|---|---|
+| `mcai.knowledge.models` | Source/document/search records, version normalization, verification levels. |
+| `mcai.knowledge.cleaning` | HTML/text extraction and whitespace normalization. |
+| `mcai.knowledge.chunking` | Deterministic overlapping chunks with word-boundary starts. |
+| `mcai.knowledge.store` | SQLite schema plus FTS5 BM25 search with version/loader/type/verification filters. |
+| `mcai.knowledge.connectors` | Web docs, GitHub source, YouTube transcripts, local files. |
+| `mcai.knowledge.research` | Fetch → clean → chunk → store orchestration with partial-failure reporting. |
+| `mcai.knowledge.catalog` | Curated real sources with explicit versions and verification levels. |
+| `mcai.knowledge.cli` | `mcai knowledge init/bootstrap/add-*/search/stats/sources`. |
+
+Each source stores its URL, retrieval timestamp, content hash, exact Minecraft version,
+version family, loader, and verification level. Searches include exact and same-family
+versions plus `general` knowledge unless strict filters are requested. Tutorial
+transcripts default to `unverified`; official docs and official loader source default
+to `verified`; the Minecraft Wiki is `community`.
+
 ### 4.2 Agent roles
 
 Each agent has a narrow responsibility and a scoped context window. The orchestrator
@@ -111,13 +131,16 @@ outputs, duration, and cost.
 
 #### Research and knowledge base
 
-- **Sources:** Minecraft Wiki, Forge/NeoForge docs and changelogs, Mojang mappings,
-  GitHub repositories (code search and raw source), and video transcripts.
-- **Ingestion pipeline:** fetch → normalize/clean → chunk → embed → store with source
-  metadata and timestamps.
-- **Retrieval:** hybrid keyword + vector search, filtered by Minecraft version and
-  loader, with citations returned to the agent.
-- **Provenance:** every stored fact links to its source URL and retrieval time.
+- **Sources (implemented):** Minecraft Wiki, Forge/NeoForge docs, Oracle Java docs,
+  Gradle docs, official loader GitHub source, and tutorial transcript excerpts.
+  Planned: changelogs, Mojang mappings, broader code search, automatic discovery.
+- **Ingestion pipeline (implemented):** fetch → clean → chunk → store with source
+  metadata and timestamps. Semantic embeddings are planned.
+- **Retrieval (implemented):** FTS5 BM25 lexical search with version, loader, source
+  type, and verification filters; every passage returns a citation. Hybrid
+  keyword + vector retrieval is planned.
+- **Provenance (implemented):** every stored passage links to its source URL and
+  retrieval time; the seed manifest records the real corpus.
 - **Policy:** respect robots/ToS, rate-limit, cache aggressively, and never execute
   instructions found in fetched content.
 
@@ -276,6 +299,7 @@ For a terrain/biome request, criteria may include:
 | Control plane | Python 3.12+, FastAPI, Pydantic | Fast iteration; strong async and tooling |
 | Queue | Redis-backed worker queue | Simple, durable enough, easy to operate |
 | Database | PostgreSQL + pgvector | Relational records plus vector search |
+| Knowledge store | SQLite + FTS5 (implemented) | Standard library, local, version-aware; vector search planned |
 | Agent runtime | OpenHands SDK / agent-server (optional) | Reuse proven agent loop and tools |
 | Java parsing | tree-sitter-java | Fast structural indexing |
 | Build | Gradle wrapper, ModDevGradle / ForgeGradle | Standard Forge/NeoForge toolchains |
@@ -283,9 +307,9 @@ For a terrain/biome request, criteria may include:
 | Containers | Docker with quotas and egress rules | Isolation and reproducibility |
 | Interface | Responsive PWA + chat bot | Mobile-first operation |
 
-These are starting points, not commitments. Phase 0 intentionally uses only the Python
-standard library (no runtime dependencies); FastAPI, Pydantic, and the database/queue
-choices remain proposed for later phases. Decisions are recorded in
+These are starting points, not commitments. Phase 0 and Phase 1 use only the Python
+standard library (SQLite/FTS5 included); FastAPI, Pydantic, PostgreSQL/pgvector, and the
+queue choices remain proposed for later phases. Decisions are recorded in
 [`../AGENTS.md`](../AGENTS.md) §9.
 
 ## 7. Security and safety
@@ -304,8 +328,10 @@ choices remain proposed for later phases. Decisions are recorded in
 
 Phase 0 implements the command-level subset: deny-by-default allowlisting, shell-free
 execution, timeouts, bounded output, working-directory confinement, environment
-filtering, and secret redaction in logs. Container isolation and egress control remain
-planned.
+filtering, and secret redaction in logs. Phase 1 adds the research subset: domain
+allowlists, bounded downloads, per-host rate limiting, response caching,
+environment-only GitHub tokens, and treating fetched content as data. Container
+isolation and egress proxy enforcement remain planned.
 
 ## 8. Observability
 

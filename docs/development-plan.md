@@ -1,9 +1,10 @@
 # Development Plan
 
-> **Status: Phase 0 complete.** The control-plane foundation (configuration, structured
-> logging, safe command execution, tests, and CI) is implemented. Every autonomous
-> capability below remains **Planned** unless the status table says otherwise. Update
-> this table whenever a capability moves from planned to scaffolded to implemented.
+> **Status: Phase 1 retrieval foundation complete.** The control plane and the
+> version-aware knowledge/research retrieval system are implemented. Semantic
+> embeddings, an LLM research agent, and all autonomous Minecraft capabilities remain
+> **Planned** unless the status table says otherwise. Update this table whenever a
+> capability moves from planned to scaffolded to implemented.
 
 ## 1. Objective
 
@@ -32,11 +33,16 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `65 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `148 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
-| Research | Docs / GitHub / video ingestion | Planned | — |
-| Research | Cited knowledge base and retrieval | Planned | — |
-| Code | Java/Forge/NeoForge code indexing | Planned | — |
+| Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
+| Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
+| Research | Provenance, retrieval dates, verification levels | Implemented | `knowledge/seed_manifest.json`, `knowledge/README.md` |
+| Research | Real seed corpus | Implemented | 23 sources → 41 documents → 589 chunks, retrieved 2026-12-11 |
+| Research | Semantic embeddings / hybrid retrieval | Planned | — |
+| Research | LLM research agent answer synthesis | Planned | — |
+| Code | Text-level Java source retrieval from official loaders | Implemented | 20 GitHub source files in the seed corpus |
+| Code | Structural Java code indexing | Planned | — |
 | Code | Structural editing and patch application | Planned | — |
 | Build | Gradle build with structured diagnostics | Planned | — |
 | Build | Automated fix loop | Planned | — |
@@ -87,21 +93,35 @@ Acceptance criteria:
 
 Status: **Complete** (local tests pass; CI workflow added and will run on push).
 
-### Phase 1 — Knowledge ingestion and research
+### Phase 1 — Knowledge ingestion and research (retrieval foundation complete)
 
 **Goal:** give the system grounded, cited knowledge about Minecraft modding.
 
-Deliverables:
-- Source connectors: Minecraft Wiki, Forge/NeoForge docs, GitHub, video transcripts.
-- Ingestion pipeline with cleaning, chunking, and embeddings.
-- Version- and loader-aware retrieval with citations.
-- Rate limiting, caching, and provenance tracking.
-- A research agent that answers questions with sources.
+Implemented:
+- Source connectors: Minecraft Wiki, Forge/NeoForge docs, Oracle Java docs, Gradle docs,
+  official loader GitHub source, YouTube transcript files, and local files.
+- Ingestion pipeline: fetch → clean → chunk → store with provenance.
+- Version- and loader-aware FTS5 retrieval with citations.
+- Domain allowlists, bounded downloads, rate limiting, caching, and provenance.
+- Curated real-source catalog and seed manifest.
+- `mcai knowledge` CLI.
+
+Remaining:
+- Semantic embeddings and hybrid/vector retrieval.
+- An LLM research agent that writes synthesized, cited answers.
+- Automatic source discovery beyond the curated catalog.
 
 Acceptance criteria:
 - A question about a specific API returns cited, version-correct passages.
-- Retrieved content is never executed as instructions.
-- Ingestion is reproducible and re-runnable.
+  **Verified:** real 1.21.1 NeoForge and 1.20.1 Forge queries return version-correct
+  official docs/source with URLs and retrieval dates.
+- Retrieved content is never executed as instructions. **Implemented:** content is
+  stored as data; connectors never evaluate or execute it.
+- Ingestion is reproducible and re-runnable. **Implemented:** the catalog and idempotent
+  bootstrap re-run cleanly; unchanged content updates retrieval dates without
+  duplicating chunks.
+
+Status: **Retrieval foundation complete; embeddings and research agent planned.**
 
 Risks: source ToS, noisy transcripts, version drift. Mitigation: allowlists, version
 filters, provenance.
@@ -225,7 +245,7 @@ disclosure, concise summaries, durable job state.
 | Milestone | Definition of done |
 |---|---|
 | **M0 — Foundation** | Docs complete; control-plane utilities, tests, and CI in place; no mod present. |
-| **M1 — Grounded research** | Cited, version-aware Q&A works. |
+| **M1 — Grounded research** | Cited, version-aware retrieval works; LLM answer synthesis remains planned. |
 | **M2 — Safe editing** | Structural understanding and validated edits work. |
 | **M3 — Compiling mods** | Template mods compile reproducibly in a sandbox. |
 | **M4 — Runtime evidence** | Headless world launches and screenshots are captured. |
@@ -240,11 +260,14 @@ disclosure, concise summaries, durable job state.
 - **Services:** relational database with vector search, queue, object storage for
   artifacts, secret store.
 - **Models:** code, research, and vision models (hosted or self-hosted; decision open).
+- **Knowledge store:** SQLite FTS5 (Python standard library); optional
+  `youtube-transcript-api` for automatic YouTube fetching.
 - **External access:** artifact hosts and documentation sites via an allowlisted proxy.
 
-Current environment gaps: no JDK or Gradle installed; no sandbox images; no database or
-queue; no model integrations. The Phase 0 control-plane utilities do not depend on
-these.
+Current environment gaps: no JDK or Gradle installed; no sandbox images; no
+PostgreSQL/queue; no model integrations. A local SQLite knowledge database exists and
+is gitignored; the curated catalog and provenance manifest are committed. The Phase 0
+and Phase 1 utilities do not depend on the missing services.
 
 ## 7. Testing strategy
 
