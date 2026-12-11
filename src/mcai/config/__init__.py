@@ -11,6 +11,7 @@ from mcai.config.models import (
     LLMSettings,
     RuntimeSettings,
     Settings,
+    VisionSettings,
 )
 from mcai.config.secrets import (
     REDACTED,
@@ -30,6 +31,7 @@ __all__ = [
     "REDACTED",
     "RuntimeSettings",
     "Settings",
+    "VisionSettings",
     "find_config_path",
     "get_secret",
     "is_secret_name",

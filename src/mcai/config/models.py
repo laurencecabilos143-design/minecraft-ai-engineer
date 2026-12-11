@@ -435,6 +435,104 @@ class LLMSettings:
 
 
 @dataclass(frozen=True)
+class VisionSettings:
+    """Settings for replaceable image-capable vision providers."""
+
+    provider: str = "none"
+    model: str = "gpt-4o-mini"
+    base_url: str = "https://api.openai.com/v1"
+    api_key_env: str = "MCAI_VISION_API_KEY"
+    timeout_seconds: float = 90.0
+    max_tokens: int = 1600
+    temperature: float = 0.1
+    max_images: int = 4
+    max_image_bytes: int = 12_000_000
+    max_image_pixels: int = 20_000_000
+    min_image_dimension: int = 16
+    max_prompt_chars: int = 4000
+    report_root: Path = Path("data/vision")
+
+    def __post_init__(self) -> None:
+        provider = str(self.provider).strip().lower()
+        if provider not in {"none", "openai"}:
+            raise ConfigError("vision.provider must be one of none, openai")
+        object.__setattr__(self, "provider", provider)
+        model = str(self.model).strip()
+        if not model:
+            raise ConfigError("vision.model must be a non-empty string")
+        object.__setattr__(self, "model", model)
+        base_url = str(self.base_url or "").strip().rstrip("/")
+        if provider == "openai":
+            parsed = urlparse(base_url)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                raise ConfigError("vision.base_url must be an http(s) URL")
+        object.__setattr__(self, "base_url", base_url)
+        api_key_env = str(self.api_key_env or "").strip()
+        if not api_key_env or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", api_key_env):
+            raise ConfigError("vision.api_key_env must be an environment variable name")
+        object.__setattr__(self, "api_key_env", api_key_env)
+        object.__setattr__(
+            self,
+            "timeout_seconds",
+            _positive_number(self.timeout_seconds, "vision.timeout_seconds"),
+        )
+        object.__setattr__(
+            self, "max_tokens", _positive_int(self.max_tokens, "vision.max_tokens")
+        )
+        temperature = float(self.temperature)
+        if not 0.0 <= temperature <= 2.0:
+            raise ConfigError("vision.temperature must be between 0 and 2")
+        object.__setattr__(self, "temperature", temperature)
+        object.__setattr__(
+            self, "max_images", _positive_int(self.max_images, "vision.max_images")
+        )
+        object.__setattr__(
+            self,
+            "max_image_bytes",
+            _positive_int(self.max_image_bytes, "vision.max_image_bytes"),
+        )
+        object.__setattr__(
+            self,
+            "max_image_pixels",
+            _positive_int(self.max_image_pixels, "vision.max_image_pixels"),
+        )
+        object.__setattr__(
+            self,
+            "min_image_dimension",
+            _positive_int(self.min_image_dimension, "vision.min_image_dimension"),
+        )
+        object.__setattr__(
+            self,
+            "max_prompt_chars",
+            _positive_int(self.max_prompt_chars, "vision.max_prompt_chars"),
+        )
+        object.__setattr__(
+            self, "report_root", _as_path(self.report_root, "vision.report_root")
+        )
+
+    @property
+    def enabled(self) -> bool:
+        return self.provider != "none"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "provider": self.provider,
+            "model": self.model,
+            "base_url": self.base_url,
+            "api_key_env": self.api_key_env,
+            "timeout_seconds": float(self.timeout_seconds),
+            "max_tokens": self.max_tokens,
+            "temperature": float(self.temperature),
+            "max_images": self.max_images,
+            "max_image_bytes": self.max_image_bytes,
+            "max_image_pixels": self.max_image_pixels,
+            "min_image_dimension": self.min_image_dimension,
+            "max_prompt_chars": self.max_prompt_chars,
+            "report_root": str(self.report_root),
+        }
+
+
+@dataclass(frozen=True)
 class RuntimeSettings:
     """Settings for isolated Minecraft runtime containers."""
 
@@ -524,6 +622,7 @@ class Settings:
     knowledge: KnowledgeSettings = field(default_factory=KnowledgeSettings)
     embeddings: EmbeddingSettings = field(default_factory=EmbeddingSettings)
     llm: LLMSettings = field(default_factory=LLMSettings)
+    vision: VisionSettings = field(default_factory=VisionSettings)
     runtime: RuntimeSettings = field(default_factory=RuntimeSettings)
 
     def __post_init__(self) -> None:
@@ -556,6 +655,8 @@ class Settings:
             raise ConfigError("embeddings must be an EmbeddingSettings instance")
         if not isinstance(self.llm, LLMSettings):
             raise ConfigError("llm must be an LLMSettings instance")
+        if not isinstance(self.vision, VisionSettings):
+            raise ConfigError("vision must be a VisionSettings instance")
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable representation of the settings."""
@@ -578,5 +679,6 @@ class Settings:
             "knowledge": self.knowledge.to_dict(),
             "embeddings": self.embeddings.to_dict(),
             "llm": self.llm.to_dict(),
+            "vision": self.vision.to_dict(),
             "runtime": self.runtime.to_dict(),
         }

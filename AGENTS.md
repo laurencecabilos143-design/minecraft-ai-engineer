@@ -22,13 +22,14 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: isolated runtime foundation (Phase 4)
+## 2. Current phase: vision-analysis foundation (Phase 5)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
 a version-aware knowledge/research system (`src/mcai/knowledge/`), grounded answer
 generation (`src/mcai/llm/`), a Phase 2 code-intelligence foundation
-(`src/mcai/project/`), a Phase 3 safe-build foundation (`src/mcai/build/`), and a
-Phase 4 container-only runtime foundation (`src/mcai/runtime/`). The
+(`src/mcai/project/`), a Phase 3 safe-build foundation (`src/mcai/build/`), a
+Phase 4 container-only runtime foundation (`src/mcai/runtime/`), and a Phase 5
+vision-analysis foundation (`src/mcai/vision/`). The
 code layer detects Gradle/Java projects, reads Forge/NeoForge versions and dependencies,
 parses Java structure without a compiler, indexes symbols and relationships,
 explains/search targets, and applies path-confined edits with unified diffs, backups,
@@ -53,6 +54,16 @@ command with `--network none`, `--read-only`, memory/CPU/PID limits, a wall-cloc
 and never launches Gradle or Minecraft directly on the host. `mcai runtime status/stop`
 manage the container through the allowlisted engine. `mcai runtime report` collects
 bounded logs, crash reports, loaded-mod evidence, world state, and screenshots.
+
+The vision layer validates PNG/JPEG screenshots and reference images with header-only
+parsing and byte/pixel/dimension limits, locates screenshots through Phase 4 runtime
+evidence, and sends images to a replaceable image-capable provider only when configured.
+`mcai vision inspect` never calls a model and always reports `not_analyzed`. `mcai vision
+analyze/compare` write structured JSON/Markdown reports that separate observations from
+guesses, include confidence and provenance, and label visual similarity as a model
+estimate with `measured=false`. Missing credentials, unsupported providers, and provider
+failures produce no report. All tests use mocked providers and synthetic images; no live
+image model has been validated on a real Minecraft screenshot.
 
 The Java parser is a dependency-free structural parser, not a full compiler front end
 and not tree-sitter. It masks comments/literals and extracts packages, imports, types,
@@ -80,10 +91,10 @@ and sets world generation only when both `level.dat` and world-generation log ma
 are present.
 
 **No autonomous Minecraft capability is implemented.** There is no code generation,
-automated build/fix loop, real Minecraft runtime, vision, or memory yet. Never describe
-a planned capability as if it already works. `mcai ask` is a grounded research assistant;
-`mcai project`, `mcai code`, `mcai build`, and `mcai runtime` are operator-driven tools,
-not an autonomous coding agent.
+automated build/fix loop, real Minecraft runtime, live vision-model validation, or memory
+yet. Never describe a planned capability as if it already works. `mcai ask` is a grounded
+research assistant; `mcai project`, `mcai code`, `mcai build`, `mcai runtime`, and
+`mcai vision` are operator-driven tools, not an autonomous coding agent.
 
 When reporting status, always separate:
 
@@ -183,7 +194,9 @@ minecraft-ai-engineer/
 │   ├── knowledge/            # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
 │   ├── llm/                  # Provider interface, OpenAI-compatible client, grounded generation
 │   ├── project/              # Gradle detection, Java parser/index, safe diffs/edits, code CLI
-│   └── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
+│   ├── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
+│   ├── runtime/              # Java/launch inspection, container isolation, evidence, runtime CLI
+│   └── vision/               # Image validation, provider interface, scene reports, vision CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -193,7 +206,6 @@ minecraft-ai-engineer/
     ├── src/mcai/agents/       # Planner, researcher, coder, builder, tester, critic
     ├── src/mcai/tools/        # Research, code, build, runtime, vision, memory
     ├── src/mcai/memory/       # Episodic, semantic, and procedural memory
-    ├── src/mcai/runtime/      # Container-only launch planning, lifecycle, evidence
     ├── src/mcai/interfaces/   # REST API, mobile PWA, chat integrations
     ├── sandbox/               # Container images (JDK, Gradle, Xvfb, Mesa)
     ├── workspaces/            # Generated mod projects (gitignored)
@@ -240,6 +252,10 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Runtime launch requires `--approve`; the command is detached and state is queried separately | Minecraft is long-running; approval and asynchronous status keep the mobile control plane responsive and auditable. |
 | 2026-12-11 | Runtime reports use conservative evidence rules: `minecraft_started` needs log markers and world generation needs `level.dat` plus world log markers | Prevents a successful container start from being reported as a successful Minecraft launch or generated world. |
 | 2026-12-11 | Runtime network policy is `none` only in Phase 4 | Removes accidental egress from game/test containers; image/cache provisioning must happen before launch. |
+| 2026-12-11 | Phase 5 uses a replaceable image-capable provider interface and keeps `none` as the default | Keeps inspection and tests key-free; live vision access remains opt-in through an environment-named key. |
+| 2026-12-11 | Image validation is header-only and metadata is never trusted | Avoids decoding untrusted images and prevents EXIF or filename claims from becoming report facts; byte, pixel, and dimension limits are enforced. |
+| 2026-12-11 | Visual reports separate observations from guesses and label similarity as an estimate with `measured=false` | A vision model is not an objective pixel metric; the system must not claim pixel-perfect or objective similarity without a real measurement. |
+| 2026-12-11 | A vision report is written only after a provider returns parseable output | Prevents inspect-only or failed runs from being reported as analyzed screenshots. |
 
 ## 10. Known gaps
 
@@ -267,13 +283,18 @@ Append dated decisions here so future agents understand *why* things are the way
 - `mcai build report --research` can attach citations, but diagnostics are heuristic
   pattern matches, not a compiler front end. No automated fix loop exists.
 - No code-generation agent, automatic source discovery, autonomous build/fix loop,
-  real Minecraft runtime, vision, memory store, or autonomous model integration yet.
+  real Minecraft runtime, live vision-model validation, memory store, or autonomous model
+  integration yet.
 - The runtime layer is container-only but has not launched a real container here:
   Docker daemon is unavailable, no runtime image is bundled, and tests use controlled
   fake engines. No Minecraft world or screenshot has been produced.
 - Runtime evidence collection is conservative and file/log based; it does not analyze
   screenshot pixels, verify biome distribution, or prove that a world was generated by
   the mod under test.
+- The vision layer is tested with mocked providers and synthetic PNG/JPEG fixtures. No
+  live image model has processed a real Minecraft screenshot, and no deterministic pixel
+  or terrain metric is implemented. Visual reports are model observations, not ground
+  truth; `estimated_similarity` is qualitative and `measured=false`.
 - Vector search is brute-force over filtered stored embeddings; a vector index is future
   work for large corpora.
 - The knowledge database is local and gitignored; the curated catalog and provenance

@@ -1,6 +1,6 @@
 # Development Plan
 
-> **Status: Phase 4 isolated-runtime foundation complete.** The control plane,
+> **Status: Phase 5 vision-analysis foundation complete.** The control plane,
 > version-aware knowledge base, replaceable embedding providers, hybrid retrieval,
 > query-aware ranking, cited `mcai research`, grounded `mcai ask`, a project/code layer,
 > a safe build layer, and a container-only runtime layer are implemented. Phase 3 adds
@@ -11,15 +11,21 @@
 > host Java/launch-config/container-engine inspection, project snapshots outside the
 > source tree, network-isolated and resource-limited container command construction,
 > approval-gated detached launch, status/stop lifecycle, and conservative evidence
-> reports for logs, crash reports, loaded mods, world state, and screenshots. The parser
+> reports for logs, crash reports, loaded mods, world state, and screenshots. Phase 5
+> adds screenshot/reference validation, a replaceable image-capable provider interface,
+> runtime screenshot provenance, scene understanding, reference comparison, structured
+> observation/guess/problem reports, and `mcai vision inspect/analyze/compare/report`.
+> The parser
 > is navigation-grade, not tree-sitter or a compiler front end. The build layer is a
 > host-runner foundation, not a container sandbox; JDK/Gradle are absent here, so no real
 > mod has been compiled. The runtime layer is container-only, but the Docker daemon is
 > unavailable, no runtime image is bundled, and no real Minecraft client/server or world
 > has been launched; runtime tests use controlled fake engines. The default LLM provider
-> is `none`, so basic answers need no model or paid key. Tree-sitter/API-catalog/coder
-> agent, containerized builds, the automated fix loop, real Minecraft execution, vision,
-> memory, and autonomy remain **Planned** unless the status table says otherwise. Update
+> is `none`, so basic answers need no model or paid key. Vision is tested only with
+> mocked providers; no live image model has processed a real screenshot. Tree-sitter/
+> API-catalog/coder agent, containerized builds, the automated fix loop, real Minecraft
+> execution, screenshot capture, deterministic terrain metrics, memory, and autonomy
+> remain **Planned** unless the status table says otherwise. Update
 > this table whenever a capability moves from planned to scaffolded to implemented.
 
 ## 1. Objective
@@ -49,7 +55,7 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `341 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `387 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
@@ -87,8 +93,15 @@ The system is operated primarily from a mobile phone.
 | Runtime | Actual Docker/Podman launch, runtime image, and Minecraft world execution | Planned / unverified | Docker daemon unavailable; no runtime image bundled; fake-engine tests only |
 | Runtime | Dedicated server worldgen harness with real fixed-seed verification | Planned | — |
 | Runtime | Headless client + scripted screenshot capture | Planned | Client command uses `xvfb-run`; automation not implemented |
-| Vision | Screenshot analysis and reference diff | Planned | — |
-| Vision | Terrain problem diagnosis | Planned | — |
+| Vision | PNG/JPEG image validation, limits, hashes, and safe metadata | Implemented | `src/mcai/vision/images.py`, `tests/test_vision_images.py` |
+| Vision | Replaceable image-capable provider and environment-only credentials | Implemented | `src/mcai/vision/provider.py`, `openai.py`, `factory.py`, `tests/test_vision_provider.py` |
+| Vision | Scene observations, guesses, problems, confidence, and suggestions | Implemented | `src/mcai/vision/scene.py`, `service.py`, `tests/test_vision_scene.py` |
+| Vision | Reference comparison with qualitative similarity labeling | Implemented | `src/mcai/vision/service.py`, `report.py`, `tests/test_vision_service.py` |
+| Vision | Runtime screenshot discovery and provenance | Implemented | `src/mcai/vision/runtime.py`, `tests/test_vision_runtime.py` |
+| Vision | Structured JSON/Markdown reports and `mcai vision ...` | Implemented | `src/mcai/vision/report.py`, `cli.py`, `tests/test_vision_cli.py` |
+| Vision | Live vision-model validation on real Minecraft screenshots | Planned / unverified | Mocked providers and synthetic images only |
+| Vision | Deterministic pixel/terrain metrics and screenshot capture | Planned | — |
+| Vision | Terrain problem diagnosis | Planned | Provider can propose problems; no deterministic classifier or validated defect test |
 | Autonomy | Experiment loop with budgets | Planned | — |
 | Memory | Episodic / semantic / procedural memory | Planned | — |
 | Interface | REST API + job queue | Planned | — |
@@ -130,7 +143,7 @@ Acceptance criteria:
   controls are covered by tests.
 - No secrets are stored in configuration or emitted in logs.
 
-Status: **Complete** (341 local tests pass; GitHub Actions CI is green on Python 3.12
+Status: **Complete** (387 local tests pass; GitHub Actions CI is green on Python 3.12
 and 3.13).
 
 ### Phase 1/1b — Knowledge ingestion, hybrid retrieval, and cited research (complete)
@@ -182,7 +195,7 @@ Acceptance criteria:
   work with no key; remote embeddings are optional.
 
 Evidence:
-- 341 tests pass locally (`python -m pytest -q`).
+- 387 tests pass locally (`python -m pytest -q`).
 - Real corpus: 52 stored sources → 52 documents → 677 chunks; 677 `local-hash` vectors
   in the local schema-v2 database.
 - Real research checks: 1.21.1 NeoForge and 1.20.1 Forge queries returned loader-correct
@@ -300,7 +313,7 @@ Acceptance criteria:
 
 Status: **Phase 1d complete. Live model quality validation, formal API-symbol
 validation, the remaining Phase 2 work (tree-sitter/API catalog/coder agent), builds,
-runtime, vision, memory, and autonomy remain planned.**
+runtime, live vision-model validation, memory, and autonomy remain planned.**
 
 ### Phase 2 — Code understanding and safe editing
 
@@ -370,7 +383,7 @@ Implemented foundation:
 - Success is reported only when Gradle exits `0` and prints `BUILD SUCCESSFUL`.
 
 Verified:
-- 341 tests pass locally, including Java compatibility, task restrictions, timeouts,
+- 387 tests pass locally, including Java compatibility, task restrictions, timeouts,
   output limits, failed/successful builds, path confinement, secret redaction, reports,
   and CLI behavior.
 - Tests use controlled fake Gradle wrappers; they do not claim a real mod compiled.
@@ -427,7 +440,8 @@ Remaining:
 - Real Docker/Podman execution and daemon health verification in CI or a runner.
 - Scripted client world loading, viewpoints, teleport/fly, time/weather control.
 - Dedicated server fixed-seed worldgen assertions and `GameTest` integration.
-- Screenshot pixel analysis (Phase 5), not just file collection.
+- Screenshot capture and deterministic pixel/terrain analysis (Phase 5 vision reports
+  can analyze collected screenshots when a provider is configured).
 - Egress provisioning before `--network none` execution.
 
 Acceptance criteria:
@@ -445,23 +459,47 @@ chain, daemon availability, and false evidence claims. Mitigation: container-onl
 commands, fixed resource/network limits, conservative evidence rules, and mocked
 lifecycle tests until a real image is available.
 
-### Phase 5 — Vision analysis and terrain diagnosis
+### Phase 5 — Vision analysis and terrain diagnosis (foundation complete)
 
 **Goal:** judge terrain quality from evidence, not opinion.
 
-Deliverables:
-- Screenshot analysis with a vision-language model.
-- Structured metrics: biome distribution, heightmap stats, tree density, seams.
-- Reference diff between vanilla and modded renders for the same seed.
-- A critic agent that classifies problems and proposes fixes.
+Implemented foundation:
+- `mcai vision inspect` validates PNG/JPEG screenshots and reference images, enforces
+  byte/pixel/dimension limits, computes SHA-256, and reports header-only metadata.
+- A replaceable `VisionProvider` interface and an OpenAI-compatible image-capable
+  provider. Credentials come only from the environment variable named in `[vision]`.
+- `mcai vision analyze` sends validated images to a configured provider and parses a
+  strict JSON response into observations, guesses, problems, confidence values, and
+  suggestions.
+- `mcai vision compare` compares reference and generated-world images across tree shape
+  and placement, forest density, terrain structure, mountain silhouettes, water
+  placement, and qualitative visual differences.
+- Structured JSON/Markdown reports include image references, hashes, dimensions, source,
+  runtime run id, provider/model, prompt version, warnings, and explicit limitations.
+- Phase 4 runtime screenshots are discovered through `run.json` and `collect_evidence`;
+  paths escaping the runtime directory are rejected.
+- Inspect-only runs report `not_analyzed`; missing credentials, unsupported providers,
+  provider failures, and malformed output produce no analysis report.
+
+Remaining:
+- Live image-model validation on real Minecraft screenshots and multiple seeds.
+- Screenshot capture automation and scripted viewpoints.
+- Deterministic biome/heightmap/tree-density/seam metrics.
+- Known-defect detection tests (floating terrain, missing trees, hard biome seams).
+- A critic agent that combines visual evidence, metrics, and logs.
 
 Acceptance criteria:
-- Known injected defects (floating terrain, missing trees, hard biome seams) are
-  detected and classified.
-- Verdicts cite the evidence used (screenshots, metrics, logs).
+- Known injected defects are detected and classified. **Not verified:** only mocked
+  provider responses and synthetic images are tested.
+- Verdicts cite the evidence used. **Implemented for the report schema:** image hashes,
+  dimensions, provenance, provider/model, and prompt version are recorded. **Not
+  verified:** whether a live model's verdict is correct.
+- No pixel-perfect or objective similarity claim is made without a measurement.
+  **Implemented:** `estimated_similarity` is labeled as a model estimate and
+  `measured=false`; exact-byte equality is recorded separately as a file check.
 
 Risks: VLM inconsistency, false positives. Mitigation: combine vision with deterministic
-world-data metrics; require multiple viewpoints.
+world-data metrics; require multiple viewpoints; keep observations and guesses separate.
 
 ### Phase 6 — Autonomous experiment loop and memory
 

@@ -49,3 +49,19 @@ class BuildError(McaiError):
 
 class RuntimeFailure(McaiError):
     """Raised when an isolated runtime cannot be prepared, launched, or managed."""
+
+
+class VisionError(McaiError):
+    """Raised when visual analysis cannot be validated, performed, or reported."""
+
+
+class ImageValidationError(VisionError):
+    """Raised when an image is missing, unsupported, oversized, or malformed."""
+
+
+class VisionProviderError(VisionError):
+    """Raised when a vision provider fails or returns unusable output."""
+
+
+class VisionUnavailable(VisionError):
+    """Raised when no usable vision provider is configured."""

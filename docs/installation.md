@@ -1,6 +1,6 @@
 # Installation and Usage
 
-> **Scope:** Phase 4 isolated-runtime foundation. The control plane provides
+> **Scope:** Phase 5 vision-analysis foundation. The control plane provides
 > configuration, structured logging, safe command execution, a version-aware knowledge
 > base with FTS5 + hybrid vector retrieval, cited `mcai research`, grounded `mcai ask`,
 > project/code inspection and safe editing, safe Gradle build inspection/execution, and a
@@ -12,12 +12,16 @@
 > Gradle tasks through the safe runner, retains logs/reports, and extracts diagnostics.
 > `mcai runtime inspect/prepare/launch/status/stop/report` detects Java and launch
 > configurations, snapshots projects outside the source tree, constructs network-isolated
-> and resource-limited container commands, manages lifecycle, and collects evidence. The
+> and resource-limited container commands, manages lifecycle, and collects evidence.
+> `mcai vision inspect/analyze/compare/report` validates screenshots and reference images,
+> locates Phase 4 runtime evidence, calls a replaceable image-capable provider when
+> configured, separates observations from guesses, and writes structured reports. The
 > default vector provider is offline feature hashing, not a neural semantic model; the
-> default LLM provider is `none`. The system does **not** generate Java, run an autonomous
-> fix loop, or launch Minecraft on the host. No runtime image is bundled, the Docker
-> daemon is unavailable here, and no real Minecraft launch or world generation has been
-> verified. See [`development-plan.md`](development-plan.md).
+> default LLM and vision providers are `none`. The system does **not** generate Java, run
+> an autonomous fix loop, capture screenshots, or launch Minecraft on the host. No runtime
+> image is bundled, the Docker daemon is unavailable here, no real Minecraft launch or
+> world generation has been verified, and no live image model has processed a real
+> screenshot. See [`development-plan.md`](development-plan.md).
 
 ## Requirements
 
@@ -33,6 +37,8 @@
   named in `[llm]`
 - Docker or Podman and a configured runtime image are required only for
   `mcai runtime launch`; they are not needed for inspection, preparation, or reports
+- A vision-capable provider is optional; `mcai vision inspect` works with no key, while
+  `mcai vision analyze/compare` require a configured provider and environment key
 
 Java and Gradle are **not** required for installation, tests, knowledge commands, or
 `mcai build inspect/setup/report`. They are required for `mcai build run` and `mcai
@@ -245,9 +251,53 @@ Gradle distribution and dependencies because network access is disabled.
 A successful detached engine response is recorded as `container_started`, **not** as a
 Minecraft launch. `runtime report` marks `minecraft_started` only when logs contain
 startup markers, and marks a world generated only when a non-empty `level.dat` and
-world-generation log markers are present. Screenshots are collected as files; they are
-not analyzed yet. No real container or Minecraft world has been verified in this
+world-generation log markers are present. Screenshots are collected as files;
+`mcai vision` can analyze them only when a vision provider is configured. No real
+container or Minecraft world has been verified in this
 environment because the Docker daemon is unavailable and no runtime image is bundled.
+
+## Vision quick start
+
+Image inspection is key-free and never calls a model:
+
+```bash
+mcai vision inspect --image screenshot.png
+mcai vision inspect --image screenshot.png --json
+mcai vision inspect --runtime-dir data/runtime/runs/<run-id>
+mcai vision inspect --project /path/to/project --run <run-id>
+```
+
+Analysis and comparison require an image-capable provider. Configure an
+OpenAI-compatible endpoint and export the named key:
+
+```toml
+[vision]
+provider = "openai"
+model = "gpt-4o-mini"
+base_url = "https://api.openai.com/v1"
+api_key_env = "MCAI_VISION_API_KEY"
+timeout_seconds = 90
+max_images = 4
+max_image_bytes = 12000000
+max_image_pixels = 20000000
+report_root = "data/vision"
+```
+
+```bash
+export MCAI_VISION_API_KEY="..."   # never put the key in the TOML file
+mcai vision analyze --image screenshot.png --json
+mcai vision analyze --runtime-dir data/runtime/runs/<run-id>
+mcai vision compare --reference vanilla.png --generated modded.png
+mcai vision report
+```
+
+`vision inspect` always reports `analysis_status: not_analyzed`. `vision analyze` and
+`vision compare` write `report.json` and `report.md` only after the provider returns
+parseable output. If the provider is `none`, the key is missing, the provider fails, or
+the response is malformed, the command exits with an error and does not create an
+analysis report. Reports separate observations from guesses and label
+`estimated_similarity` as a model estimate with `measured: false`; exact-byte equality is
+a separate file check, not a pixel metric.
 
 `bootstrap` fetches the curated catalog (34 source specs, expanded to 52 stored sources
 at the time of writing), stores 52 documents / 677 chunks with URLs and retrieval dates,
@@ -334,6 +384,22 @@ temperature = 0.2
 max_sources = 8
 max_source_chars = 4000
 
+[vision]
+provider = "none"              # none | openai
+model = "gpt-4o-mini"
+base_url = "https://api.openai.com/v1"
+# The key is read from this environment variable; never put the key in this file.
+api_key_env = "MCAI_VISION_API_KEY"
+timeout_seconds = 90
+max_tokens = 1600
+temperature = 0.1
+max_images = 4
+max_image_bytes = 12000000
+max_image_pixels = 20000000
+min_image_dimension = 16
+max_prompt_chars = 4000
+report_root = "data/vision"
+
 [runtime]
 container_engine = "auto"      # auto | docker | podman
 image_client = ""              # required for client launch
@@ -391,6 +457,19 @@ screenshots = true
 | `MCAI_LLM_TEMPERATURE` | Sampling temperature (0–2). |
 | `MCAI_LLM_MAX_SOURCES` | Maximum numbered sources in the prompt. |
 | `MCAI_LLM_MAX_SOURCE_CHARS` | Maximum characters per source excerpt. |
+| `MCAI_VISION_PROVIDER` | `none` or `openai`. |
+| `MCAI_VISION_MODEL` | Image-capable model name. |
+| `MCAI_VISION_BASE_URL` | OpenAI-compatible base URL. |
+| `MCAI_VISION_API_KEY_ENV` | Environment variable that holds the vision key. |
+| `MCAI_VISION_TIMEOUT` | Vision request timeout in seconds. |
+| `MCAI_VISION_MAX_TOKENS` | Maximum generated tokens. |
+| `MCAI_VISION_TEMPERATURE` | Sampling temperature (0–2). |
+| `MCAI_VISION_MAX_IMAGES` | Maximum images per request. |
+| `MCAI_VISION_MAX_IMAGE_BYTES` | Maximum bytes per image. |
+| `MCAI_VISION_MAX_IMAGE_PIXELS` | Maximum width × height pixels per image. |
+| `MCAI_VISION_MIN_IMAGE_DIMENSION` | Minimum width and height per image. |
+| `MCAI_VISION_MAX_PROMPT_CHARS` | Maximum additional operator prompt length. |
+| `MCAI_VISION_REPORT_ROOT` | Report output root (default `data/vision`). |
 | `MCAI_RUNTIME_ENGINE` | `auto`, `docker`, or `podman`. |
 | `MCAI_RUNTIME_IMAGE_CLIENT` | Client runtime container image. |
 | `MCAI_RUNTIME_IMAGE_SERVER` | Server runtime container image. |
@@ -419,6 +498,11 @@ The grounded LLM provider reads its key from the environment variable named by
 `llm.api_key_env` (default `MCAI_LLM_API_KEY`). It is held only in memory, never placed
 in a request log or `repr`, and never written to the database. If the key is missing or
 the provider fails, `mcai ask` falls back to the deterministic extractive answer.
+
+The vision provider reads its key from the environment variable named by
+`vision.api_key_env` (default `MCAI_VISION_API_KEY`). It is held only in memory and is
+never written to reports or logs. Missing credentials make `mcai vision analyze/compare`
+fail without creating a report; `mcai vision inspect` remains key-free.
 
 The GitHub connector reads `GITHUB_TOKEN` from the environment for higher API rate
 limits. The token is used only in request headers; it is never stored in the knowledge
@@ -586,6 +670,10 @@ The connector never invents a transcript.
 | `mcai runtime status --project DIR [--run ID] [--json]` | Query the container state; does not claim Minecraft startup. |
 | `mcai runtime stop --project DIR [--run ID] [--timeout S] [--json]` | Gracefully stop the container. |
 | `mcai runtime report --project DIR [--run ID] [--json]` | Collect logs, crash reports, loaded-mod evidence, conservative world state, and screenshots. |
+| `mcai vision inspect (--image PATH ... \| --runtime-dir DIR \| --project DIR [--run ID]) [--json]` | Validate screenshots/reference images and show provider readiness without calling a model. |
+| `mcai vision analyze (--image PATH ... \| --runtime-dir DIR \| --project DIR [--run ID]) [--prompt TEXT] [--output PATH] [--json]` | Analyze validated images with a configured vision provider and write a structured report. |
+| `mcai vision compare --reference PATH --generated PATH [--prompt TEXT] [--output PATH] [--json]` | Compare reference and generated-world images; similarity is a model estimate, not a pixel metric. |
+| `mcai vision report [--path PATH] [--json]` | Show the latest saved vision report or a selected report file. |
 
 Exit codes:
 
@@ -609,7 +697,8 @@ src/mcai/
 ├── llm/              # Provider interface, OpenAI-compatible client, grounded generation
 ├── project/          # Gradle detection, Java parser/index, safe edits, code CLI
 ├── build/            # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
-└── runtime/          # Java/launch inspection, container isolation, evidence, runtime CLI
+├── runtime/          # Java/launch inspection, container isolation, evidence, runtime CLI
+└── vision/           # Image validation, provider interface, scene reports, vision CLI
 knowledge/            # Seed manifest and transcript excerpts
 data/                 # Local knowledge DB/cache (gitignored)
 tests/                # pytest suite
@@ -628,7 +717,8 @@ The test suite uses real subprocesses rather than mocks for the execution layer.
 knowledge tests use a local HTTP server and an injected GitHub transport, so they do
 not require internet access or a GitHub token. Runtime tests use controlled fake
 Docker/Podman executables to exercise the real safe-runner and service code paths; no
-real Minecraft container is launched.
+real Minecraft container is launched. Vision tests use synthetic PNG/JPEG fixtures and
+mocked providers; no live image model or real Minecraft screenshot is processed.
 
 ## Troubleshooting
 
@@ -682,3 +772,17 @@ real Minecraft container is launched.
   before claiming world generation.
 - **`runtime_root must be separate`** — move `runtime.root` outside the source project;
   runtime files are intentionally isolated from project source.
+- **`mcai vision analyze` says no provider is configured** — set `[vision].provider` to
+  `openai`, or keep `none` and use `mcai vision inspect` for key-free validation.
+- **`mcai vision` says the API key is not set** — export the variable named by
+  `vision.api_key_env` (default `MCAI_VISION_API_KEY`); never put the key in the file.
+- **`vision provider returned HTTP ...` / `invalid JSON` / `empty content`** — no report
+  is written. Check the endpoint, model, key, and structured-output support, then retry.
+- **`image ... unsupported` / `bytes` / `pixels` / `minimum dimension`** — use a PNG or
+  JPEG within `vision.max_image_bytes`, `vision.max_image_pixels`, and
+  `vision.min_image_dimension`.
+- **`runtime run has no screenshot evidence`** — run `mcai runtime report` after a run
+  produced screenshots, or pass `--image` directly.
+- **`estimated_similarity` is missing or `measured: false`** — this is expected. The
+  value is a model estimate, not a deterministic pixel metric; exact-byte equality is
+  reported separately.

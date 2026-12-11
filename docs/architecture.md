@@ -2,15 +2,18 @@
 
 > **Status: partially implemented.** The Phase 0 control-plane foundation, the
 > Phase 1b/1c/1d knowledge and research foundation, the Phase 2 code-intelligence
-> foundation, the Phase 3 safe-build foundation, and the Phase 4 container-only runtime
-> foundation are implemented in `src/mcai/`: real source connectors, SQLite FTS5 +
+> foundation, the Phase 3 safe-build foundation, the Phase 4 container-only runtime
+> foundation, and the Phase 5 vision-analysis foundation are implemented in `src/mcai/`:
+> real source connectors, SQLite FTS5 +
 > hybrid vector retrieval, replaceable embedding providers, query-aware ranking, cited
 > answers, provenance, version filters, grounded LLM answer generation, Gradle/Java
 > project detection, structural Java parsing/indexing, path-confined approved edits,
 > Java/Gradle compatibility checks, allowlisted Gradle execution through the safe
 > runner, retained logs/reports, structured compiler diagnostics, Java/launch/container
 > inspection, project snapshots outside the source tree, network-isolated container
-> command construction, lifecycle management, and conservative evidence reports. The
+> command construction, lifecycle management, conservative evidence reports, image
+> validation, a replaceable image-capable provider, scene/reference reports, and runtime
+> screenshot provenance. The
 > default vector provider is offline lexical feature hashing, not a neural semantic
 > model. The default LLM provider is `none`, so `mcai ask` returns the deterministic
 > extractive answer unless an OpenAI-compatible provider and environment key are
@@ -19,9 +22,11 @@
 > from this environment, so no real mod has been compiled here. The runtime layer is
 > container-only, but the Docker daemon is unavailable, no runtime image is bundled, and
 > no Minecraft client/server or world has been launched here; runtime tests use
-> controlled fake container engines. The remaining components below — tree-sitter/API
-> catalog, coder agent, containerized builds and the automated fix loop, real Minecraft
-> execution, vision, memory, and interfaces — remain planned. See
+> controlled fake container engines. Vision tests use mocked providers; no live image
+> model has processed a real Minecraft screenshot. The remaining components below —
+> tree-sitter/API catalog, coder agent, containerized builds and the automated fix loop,
+> real Minecraft execution, screenshot capture, deterministic terrain metrics, memory,
+> and interfaces — remain planned. See
 > [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
@@ -296,14 +301,62 @@ accepted.
 `mcai runtime report` never claims Minecraft started merely because a container started:
 `minecraft_started` requires log markers, and `world.generated` requires both a
 non-empty `level.dat` and world-generation log markers. `world.loaded` additionally
-requires a world-ready log marker. Screenshots are collected as files only; vision
-analysis remains Phase 5.
+requires a world-ready log marker. Screenshots are collected as files only. The Phase 5
+vision layer can locate these files and analyze them with a configured provider; capture
+automation and live-model validation remain planned.
 
 The runtime layer is a container-only architecture, not proof that a real container
 works here. Docker daemon access is unavailable in this environment, no runtime image is
 bundled, and the tests use controlled fake container engines. Real image construction,
 Xvfb/Mesa client automation, GameTest integration, and fixed-seed reproducibility remain
 planned.
+
+#### 4.1.6 Implemented vision-analysis foundation (Phase 5)
+
+| Module | Responsibility |
+|---|---|
+| `mcai.vision.images` | PNG/JPEG header validation, byte/pixel/dimension limits, SHA-256, safe names, and header-only metadata. EXIF and other embedded metadata are never trusted. |
+| `mcai.vision.provider` | Replaceable `VisionProvider` interface for image-capable models. |
+| `mcai.vision.openai` | OpenAI-compatible `/chat/completions` provider that sends data URLs, bounds responses, and keeps credentials in memory. |
+| `mcai.vision.factory` | Provider selection, environment-only credentials, and non-claiming readiness status. |
+| `mcai.vision.scene` | Minecraft scene categories, strict JSON response parsing, confidence/severity validation, observation/guess separation, and comparison prompts. |
+| `mcai.vision.report` | Structured JSON/Markdown reports with images, observations, guesses, problems, differences, confidence, warnings, and explicit limitations. |
+| `mcai.vision.runtime` | Locates screenshots through Phase 4 `run.json` and `collect_evidence`, preserves run provenance, and rejects paths escaping the runtime directory. |
+| `mcai.vision.service` | Analysis/comparison orchestration, provider calls, report persistence, and latest-report loading. |
+| `mcai.vision.cli` | `mcai vision inspect/analyze/compare/report`. |
+
+```mermaid
+flowchart LR
+    I[Direct image or Phase 4 runtime evidence] --> V[Header validation + SHA-256]
+    V --> P{Provider configured?}
+    P -->|no| N[Not analyzed; clear error or inspect-only status]
+    P -->|yes| M[Image-capable provider]
+    M --> J[Strict JSON parsing]
+    J --> S[Observations / guesses / problems / suggestions]
+    S --> C[Optional reference comparison]
+    C --> R[report.json + report.md]
+```
+
+`mcai vision inspect` validates images and reports dimensions, hashes, source, runtime
+run id, and provider readiness. It never calls a model and always reports
+`analysis_status = "not_analyzed"`.
+
+`mcai vision analyze` requires a configured provider. The default `none` provider and
+missing environment credentials produce a clear error and no report. The provider must
+return a JSON object that passes strict parsing; malformed output is a failure, not a
+partial analysis. The report separates directly visible observations from explicit
+guesses, records confidence values and problems, and includes image metadata and
+provenance.
+
+`mcai vision compare` sends a reference image and a generated image to the provider.
+It records tree shape/placement, forest density, terrain structure, mountain silhouettes,
+water placement, and qualitative visual differences. `estimated_similarity` is labeled
+as a model estimate with `measured = false`. Exact-byte equality is recorded separately
+as a file check. No pixel-perfect or objective similarity claim is made.
+
+The vision layer is provider-backed but unvalidated against a live image model. All
+tests use mocked providers and synthetic images. It does not capture screenshots, decode
+pixels, compute terrain metrics, or prove that a model's description is correct.
 
 ### 4.2 Agent roles
 
@@ -403,14 +456,20 @@ outputs, duration, and cost.
 
 #### Vision analysis
 
-- **Capture:** framebuffer screenshots from the headless client at scripted viewpoints
-  and multiple seeds.
-- **Structured checks:** biome distribution maps, heightmap statistics, tree density,
-  and seam/artifact detection from world data.
-- **Visual model:** a vision-language model describes the scene and flags anomalies
-  (floating terrain, abrupt biome edges, missing vegetation, broken textures).
-- **Reference diff:** compare the same seed rendered by vanilla versus the mod to
-  isolate the effect of the change.
+- **Implemented foundation:** validates PNG/JPEG screenshots and reference images,
+  locates Phase 4 runtime screenshots with provenance, calls a replaceable
+  OpenAI-compatible image-capable provider, separates observations from guesses, records
+  confidence and problems, compares reference/generated scenes, and writes JSON/Markdown
+  reports. The default provider is `none`; missing credentials or provider failures
+  produce no report.
+- **Capture (planned):** framebuffer screenshots from the headless client at scripted
+  viewpoints and multiple seeds.
+- **Structured checks (planned):** biome distribution maps, heightmap statistics, tree
+  density, and seam/artifact detection from world data.
+- **Visual model:** the provider interface exists, but no live model has been validated
+  on a real Minecraft screenshot. Reports are model observations, not ground truth.
+- **Reference diff:** implemented as a provider comparison with a qualitative
+  `estimated_similarity`; deterministic pixel/terrain metrics remain planned.
 
 #### Memory
 

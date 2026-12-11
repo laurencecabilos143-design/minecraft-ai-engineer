@@ -15,6 +15,7 @@ from .models import (
     KnowledgeSettings,
     LLMSettings,
     RuntimeSettings,
+    VisionSettings,
     Settings,
 )
 
@@ -24,7 +25,7 @@ DEFAULT_CONFIG_RELATIVE_PATH = Path("config") / "mcai.toml"
 _TOP_LEVEL_KEYS = frozenset(
     {
         "environment", "log_level", "log_format", "execution", "knowledge",
-        "embeddings", "llm", "runtime",
+        "embeddings", "llm", "vision", "runtime",
     }
 )
 _EXECUTION_KEYS = frozenset(
@@ -61,6 +62,23 @@ _LLM_KEYS = frozenset(
         "temperature",
         "max_sources",
         "max_source_chars",
+    }
+)
+_VISION_KEYS = frozenset(
+    {
+        "provider",
+        "model",
+        "base_url",
+        "api_key_env",
+        "timeout_seconds",
+        "max_tokens",
+        "temperature",
+        "max_images",
+        "max_image_bytes",
+        "max_image_pixels",
+        "min_image_dimension",
+        "max_prompt_chars",
+        "report_root",
     }
 )
 _RUNTIME_KEYS = frozenset(
@@ -157,6 +175,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     knowledge = _section(result, "knowledge")
     embeddings = _section(result, "embeddings")
     llm = _section(result, "llm")
+    vision = _section(result, "vision")
     runtime = _section(result, "runtime")
 
     for env_name, key in (
@@ -296,6 +315,59 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
             "MCAI_LLM_MAX_SOURCE_CHARS", env["MCAI_LLM_MAX_SOURCE_CHARS"]
         )
 
+    if "MCAI_VISION_PROVIDER" in env:
+        vision["provider"] = _require_non_empty(
+            "MCAI_VISION_PROVIDER", env["MCAI_VISION_PROVIDER"]
+        )
+    if "MCAI_VISION_MODEL" in env:
+        vision["model"] = _require_non_empty(
+            "MCAI_VISION_MODEL", env["MCAI_VISION_MODEL"]
+        )
+    if "MCAI_VISION_BASE_URL" in env:
+        vision["base_url"] = _require_non_empty(
+            "MCAI_VISION_BASE_URL", env["MCAI_VISION_BASE_URL"]
+        )
+    if "MCAI_VISION_API_KEY_ENV" in env:
+        vision["api_key_env"] = _require_non_empty(
+            "MCAI_VISION_API_KEY_ENV", env["MCAI_VISION_API_KEY_ENV"]
+        )
+    if "MCAI_VISION_TIMEOUT" in env:
+        vision["timeout_seconds"] = _parse_float(
+            "MCAI_VISION_TIMEOUT", env["MCAI_VISION_TIMEOUT"]
+        )
+    if "MCAI_VISION_MAX_TOKENS" in env:
+        vision["max_tokens"] = _parse_int(
+            "MCAI_VISION_MAX_TOKENS", env["MCAI_VISION_MAX_TOKENS"]
+        )
+    if "MCAI_VISION_TEMPERATURE" in env:
+        vision["temperature"] = _parse_float(
+            "MCAI_VISION_TEMPERATURE", env["MCAI_VISION_TEMPERATURE"]
+        )
+    if "MCAI_VISION_MAX_IMAGES" in env:
+        vision["max_images"] = _parse_int(
+            "MCAI_VISION_MAX_IMAGES", env["MCAI_VISION_MAX_IMAGES"]
+        )
+    if "MCAI_VISION_MAX_IMAGE_BYTES" in env:
+        vision["max_image_bytes"] = _parse_int(
+            "MCAI_VISION_MAX_IMAGE_BYTES", env["MCAI_VISION_MAX_IMAGE_BYTES"]
+        )
+    if "MCAI_VISION_MAX_IMAGE_PIXELS" in env:
+        vision["max_image_pixels"] = _parse_int(
+            "MCAI_VISION_MAX_IMAGE_PIXELS", env["MCAI_VISION_MAX_IMAGE_PIXELS"]
+        )
+    if "MCAI_VISION_MIN_IMAGE_DIMENSION" in env:
+        vision["min_image_dimension"] = _parse_int(
+            "MCAI_VISION_MIN_IMAGE_DIMENSION", env["MCAI_VISION_MIN_IMAGE_DIMENSION"]
+        )
+    if "MCAI_VISION_MAX_PROMPT_CHARS" in env:
+        vision["max_prompt_chars"] = _parse_int(
+            "MCAI_VISION_MAX_PROMPT_CHARS", env["MCAI_VISION_MAX_PROMPT_CHARS"]
+        )
+    if "MCAI_VISION_REPORT_ROOT" in env:
+        vision["report_root"] = _require_non_empty(
+            "MCAI_VISION_REPORT_ROOT", env["MCAI_VISION_REPORT_ROOT"]
+        )
+
     if "MCAI_RUNTIME_ENGINE" in env:
         runtime["container_engine"] = _require_non_empty(
             "MCAI_RUNTIME_ENGINE", env["MCAI_RUNTIME_ENGINE"]
@@ -342,6 +414,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     result["knowledge"] = knowledge
     result["embeddings"] = embeddings
     result["llm"] = llm
+    result["vision"] = vision
     return result
 
 
@@ -378,6 +451,13 @@ def _build_settings(data: dict[str, Any]) -> Settings:
     unknown_llm = set(llm_raw) - _LLM_KEYS
     if unknown_llm:
         raise ConfigError("unknown llm config keys: " + ", ".join(sorted(unknown_llm)))
+
+    vision_raw = _section(data, "vision")
+    unknown_vision = set(vision_raw) - _VISION_KEYS
+    if unknown_vision:
+        raise ConfigError(
+            "unknown vision config keys: " + ", ".join(sorted(unknown_vision))
+        )
 
     runtime_raw = _section(data, "runtime")
     unknown_runtime = set(runtime_raw) - _RUNTIME_KEYS
@@ -514,6 +594,49 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         ),
     )
 
+    vision = VisionSettings(
+        provider=_as_str(vision_raw.get("provider", "none"), "vision.provider"),
+        model=_as_str(vision_raw.get("model", "gpt-4o-mini"), "vision.model"),
+        base_url=_as_str(
+            vision_raw.get("base_url", "https://api.openai.com/v1"),
+            "vision.base_url",
+        ),
+        api_key_env=_as_str(
+            vision_raw.get("api_key_env", "MCAI_VISION_API_KEY"),
+            "vision.api_key_env",
+        ),
+        timeout_seconds=_as_float(
+            vision_raw.get("timeout_seconds", 90.0), "vision.timeout_seconds"
+        ),
+        max_tokens=_as_int(
+            vision_raw.get("max_tokens", 1600), "vision.max_tokens"
+        ),
+        temperature=_as_float(
+            vision_raw.get("temperature", 0.1), "vision.temperature"
+        ),
+        max_images=_as_int(
+            vision_raw.get("max_images", 4), "vision.max_images"
+        ),
+        max_image_bytes=_as_int(
+            vision_raw.get("max_image_bytes", 12_000_000),
+            "vision.max_image_bytes",
+        ),
+        max_image_pixels=_as_int(
+            vision_raw.get("max_image_pixels", 20_000_000),
+            "vision.max_image_pixels",
+        ),
+        min_image_dimension=_as_int(
+            vision_raw.get("min_image_dimension", 16),
+            "vision.min_image_dimension",
+        ),
+        max_prompt_chars=_as_int(
+            vision_raw.get("max_prompt_chars", 4000), "vision.max_prompt_chars"
+        ),
+        report_root=_as_path(
+            vision_raw.get("report_root", "data/vision"), "vision.report_root"
+        ),
+    )
+
     runtime = RuntimeSettings(
         container_engine=_as_str(
             runtime_raw.get("container_engine", "auto"), "runtime.container_engine"
@@ -554,6 +677,7 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         knowledge=knowledge,
         embeddings=embeddings,
         llm=llm,
+        vision=vision,
         runtime=runtime,
     )
 

@@ -517,3 +517,65 @@ def test_runtime_rejects_unsafe_network_and_memory(tmp_path):
         path = _write_config(tmp_path, body)
         with pytest.raises(ConfigError):
             load_settings(path, env={})
+
+
+def test_vision_defaults_and_serialization():
+    settings = Settings()
+    assert settings.vision.provider == "none"
+    assert settings.vision.api_key_env == "MCAI_VISION_API_KEY"
+    assert settings.vision.max_images == 4
+    assert settings.vision.report_root == Path("data/vision")
+    data = settings.to_dict()["vision"]
+    assert data["provider"] == "none"
+    assert data["max_image_pixels"] == 20_000_000
+
+
+def test_vision_toml_and_env_overrides(tmp_path):
+    path = _write_config(
+        tmp_path,
+        f"""
+[vision]
+provider = "openai"
+model = "vision-test"
+base_url = "https://vision.example/v1"
+api_key_env = "TEST_VISION_KEY"
+max_images = 2
+max_image_bytes = 5000
+max_image_pixels = 100000
+min_image_dimension = 8
+report_root = "{tmp_path / 'reports'}"
+""",
+    )
+    settings = load_settings(
+        path,
+        env={
+            "MCAI_VISION_MODEL": "vision-env",
+            "MCAI_VISION_MAX_IMAGES": "3",
+            "MCAI_VISION_REPORT_ROOT": str(tmp_path / "env-reports"),
+        },
+    )
+    assert settings.vision.provider == "openai"
+    assert settings.vision.model == "vision-env"
+    assert settings.vision.max_images == 3
+    assert settings.vision.max_image_bytes == 5000
+    assert settings.vision.report_root == tmp_path / "env-reports"
+
+
+def test_vision_rejects_unknown_provider_and_bad_limits(tmp_path):
+    path = _write_config(tmp_path, '[vision]\nprovider = "magic"\n')
+    with pytest.raises(ConfigError, match="vision.provider"):
+        load_settings(path, env={})
+
+    path = _write_config(tmp_path, "[vision]\nmax_images = 0\n")
+    with pytest.raises(ConfigError, match="max_images"):
+        load_settings(path, env={})
+
+    path = _write_config(tmp_path, "[vision]\nmax_image_pixels = 0\n")
+    with pytest.raises(ConfigError, match="max_image_pixels"):
+        load_settings(path, env={})
+
+
+def test_unknown_vision_key_raises(tmp_path):
+    path = _write_config(tmp_path, "[vision]\nbogus = 1\n")
+    with pytest.raises(ConfigError, match="unknown vision config keys"):
+        load_settings(path, env={})

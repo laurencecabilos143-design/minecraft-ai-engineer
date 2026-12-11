@@ -41,3 +41,5 @@ jobs:
           python -m mcai build inspect --project tests/fixtures/neoforge_1_21_1 --json > /tmp/mcai-build-inspect-neoforge.json
           python -m mcai runtime inspect --project tests/fixtures/forge_1_20_1 --json > /tmp/mcai-runtime-inspect.json
           python -m mcai runtime inspect --project tests/fixtures/neoforge_1_21_1 --json > /tmp/mcai-runtime-inspect-neoforge.json
+          python -m mcai vision inspect --image tests/fixtures/vision/sample.png --json > /tmp/mcai-vision-inspect.json
+          python -c "import json; d=json.load(open('/tmp/mcai-vision-inspect.json')); assert d['analysis_status'] == 'not_analyzed'"

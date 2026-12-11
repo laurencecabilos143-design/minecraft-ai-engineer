@@ -4,10 +4,11 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: Phase 4 isolated-runtime foundation complete.**
+> **Status: Phase 5 vision-analysis foundation complete.**
 > The system has a version-aware knowledge base with FTS5 plus hybrid vector retrieval,
 > deterministic `mcai research`, grounded `mcai ask`, a Phase 2 project/code layer, a
-> Phase 3 build layer, and a Phase 4 container-only runtime layer. `mcai project
+> Phase 3 build layer, a Phase 4 container-only runtime layer, and a Phase 5
+> screenshot-analysis foundation. `mcai project
 > inspect/index` detects Gradle/Java projects, Forge/NeoForge versions, dependencies,
 > mod metadata, Java symbols, and source relationships. `mcai code
 > explain/search/diff/apply/rollback` navigates source and applies path-confined,
@@ -17,12 +18,16 @@ NeoForge mod loaders.
 > extracts compiler/Gradle diagnostics. `mcai runtime inspect/prepare/launch/status/stop/
 > report` detects Java and launch configurations, snapshots projects outside the source
 > tree, constructs network-isolated and resource-limited container commands, and
-> collects logs, crash reports, mod evidence, world state, and screenshots. **No
-> autonomous Minecraft capability is implemented yet** — code generation, the automated
-> fix loop, real Minecraft launching, vision, and memory remain planned. No real
+> collects logs, crash reports, mod evidence, world state, and screenshots. `mcai vision
+> inspect/analyze/compare/report` validates screenshots, locates Phase 4 runtime evidence,
+> calls a replaceable image-capable provider when configured, separates observations from
+> guesses, and writes structured JSON/Markdown reports. **No autonomous Minecraft
+> capability is implemented yet** — code generation, the automated fix loop, real
+> Minecraft launching, live vision-model validation, and memory remain planned. No real
 > Forge/NeoForge mod has been compiled or launched in this environment: JDK/Gradle are
 > absent, the Docker daemon is unavailable, and no runtime image is configured. Runtime
-> launch behavior is tested with controlled fake container engines only. See
+> launch behavior is tested with controlled fake container engines only. Vision analysis
+> is tested with mocked providers; no live image model has been exercised. See
 > [`docs/development-plan.md`](docs/development-plan.md).
 
 ---
@@ -44,7 +49,7 @@ Implemented and tested:
 
 - Python package `mcai` with a CLI (`mcai version`, `mcai config ...`, `mcai run ...`,
   `mcai knowledge ...`, `mcai research ...`, `mcai ask ...`, `mcai project ...`,
-  `mcai code ...`, `mcai build ...`, `mcai runtime ...`).
+  `mcai code ...`, `mcai build ...`, `mcai runtime ...`, `mcai vision ...`).
 - Configuration from defaults, TOML, and `MCAI_*` environment variables.
 - Structured JSON/text logging with context binding and secret redaction.
 - Deny-by-default command runner: allowlist, no shell, timeouts, bounded output,
@@ -101,26 +106,39 @@ Implemented and tested:
   allowlisted container engine; `runtime report` retains logs, crash reports, loaded-mod
   evidence, verified/unverified world state, and screenshots without claiming a launch
   or world that evidence does not prove.
+- `mcai vision inspect` validates PNG/JPEG screenshots and reference images from direct
+  paths or Phase 4 runtime evidence, reporting dimensions, hashes, source, and provider
+  readiness without claiming analysis.
+- `mcai vision analyze` calls a configured OpenAI-compatible image-capable provider,
+  returns observations, explicit guesses, problems, confidence values, suggestions, and
+  image provenance, and writes structured JSON/Markdown reports under `data/vision/`.
+- `mcai vision compare` compares a reference image with a generated-world image, records
+  tree/forest/terrain/mountain/water differences, and labels similarity as a qualitative
+  model estimate. It does not claim pixel-perfect or objective similarity.
+- `mcai vision report` renders the latest saved report or a selected report file.
 - Query-aware ranking for research questions: authority, intent/title match,
   answerability, required-concept coverage, and boilerplate/code penalties.
 - Real source connectors for documentation pages, GitHub source, YouTube transcripts,
   and local files, with domain allowlists, caching, rate limits, and bounded downloads.
 - A real seed corpus of 52 sources → 52 documents → 677 chunks (retrieved 2026-12-11).
 - 677 offline local-hash vectors built locally (schema v2; the database is gitignored).
-- 341 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- 387 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
 **Not implemented yet:** live validation of a neural embedding provider, automatic
 source discovery, tree-sitter parsing and a versioned Forge/NeoForge API catalog, an
 autonomous code-generation agent, an automated build/fix loop, real Minecraft client or
-server execution, headless client screenshots, vision analysis, autonomous iteration,
-memory, and the mobile interface. The `mcai code` commands are operator-driven
+server execution, headless client screenshot capture, a live vision-model test, autonomous
+iteration, memory, and the mobile interface. The `mcai code` commands are operator-driven
 inspection/editing tools; they do not generate Java. The `mcai build` commands are an
 operator-driven safe build foundation; they have not compiled a real mod in this
 environment, and the bundled fixtures are metadata/source samples, not runnable mods.
 The `mcai runtime` commands are a container-only runtime foundation; no runtime image is
 provided, the Docker daemon is unavailable here, and no Minecraft world has been
 launched or verified. Mocked container tests validate command construction, isolation
-boundaries, lifecycle handling, and evidence parsing, not actual gameplay.
+boundaries, lifecycle handling, and evidence parsing, not actual gameplay. The `mcai
+vision` commands are a provider-backed analysis foundation, not proof that a live model
+sees or understands a real Minecraft screenshot. All tests use mocked vision providers;
+the default provider is `none`, and missing credentials fail without producing a report.
 
 ## Quick start
 
@@ -149,6 +167,13 @@ mcai runtime launch --project /path/to/project --approve
 mcai runtime status --project /path/to/project
 mcai runtime stop --project /path/to/project
 mcai runtime report --project /path/to/project
+
+# Inspect screenshots without a model, then analyze with a configured provider.
+mcai vision inspect --image tests/fixtures/vision/sample.png
+mcai vision inspect --runtime-dir data/runtime/runs/<run-id>
+mcai vision analyze --image screenshot.png --json
+mcai vision compare --reference vanilla.png --generated modded.png
+mcai vision report
 
 # Inspect and navigate a selected project. All file operations stay inside --project.
 mcai project inspect --project tests/fixtures/neoforge_1_21_1
@@ -265,7 +290,7 @@ flowchart TB
     Builder --> Container
     Runtime --> Container
     Tester --> Memory
-    Vision --> Container
+    Vision --> Runtime
 ```
 
 Key planned components:
@@ -288,8 +313,10 @@ Key planned components:
   wall-clock limits, manage container lifecycle, and retain evidence. Actual Minecraft
   execution requires a configured runtime image and a running Docker/Podman daemon; it
   is not verified in this environment.
-- **Vision analysis** — captures screenshots and compares rendered terrain against
-  expectations and reference images.
+- **Vision analysis** — validates screenshots and runtime evidence, calls a replaceable
+  image-capable provider, separates observations from guesses, compares reference and
+  generated scenes, and writes structured reports. Screenshot capture and live-model
+  validation remain planned.
 - **Memory** — records every experiment (config, diff, logs, screenshots, outcome) so
   successes and failures inform future attempts.
 - **Mobile interface** — concise status, approve/reject actions, and push notifications.
@@ -318,7 +345,8 @@ minecraft-ai-engineer/
 │   ├── llm/                  # Provider interface, OpenAI-compatible client, grounded answers
 │   ├── project/              # Gradle detection, Java parser/index, safe edits, code CLI
 │   ├── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
-│   └── runtime/              # Java/launch inspection, container isolation, evidence, runtime CLI
+│   ├── runtime/              # Java/launch inspection, container isolation, evidence, runtime CLI
+│   └── vision/               # Image validation, provider interface, scene reports, vision CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -348,7 +376,7 @@ minecraft-ai-engineer/
 | 2 | Code understanding and safe editing | Complete (foundation; tree-sitter/API catalog remain planned) |
 | 3 | Build and compile loop (Forge/NeoForge) | In progress (safe inspect/run/diagnose/report foundation; real template compile and fix loop planned) |
 | 4 | Isolated Minecraft runtime and world evidence | In progress (container-only inspection/prepare/launch/status/stop/report foundation; real image and Minecraft launch not verified) |
-| 5 | Vision analysis and terrain diagnosis | Planned |
+| 5 | Vision analysis and terrain diagnosis | In progress (screenshot inspection/analyze/compare/report foundation; live model and deterministic terrain metrics planned) |
 | 6 | Autonomous experiment loop and memory | Planned |
 | 7 | Mobile control surface and hardening | Planned |
 
