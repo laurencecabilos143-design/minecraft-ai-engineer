@@ -22,14 +22,21 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: knowledge foundation complete
+## 2. Current phase: knowledge and cited research foundation complete (Phase 1b)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
-and a version-aware knowledge/research retrieval system (`src/mcai/knowledge/`): real
-source connectors, SQLite FTS5 storage, cited search, provenance, and version filters.
-**No autonomous Minecraft capability is implemented.** There is no LLM research agent,
-code generation, build loop, runtime, vision, or memory yet. Never describe a planned
-capability as if it already works.
+and a version-aware knowledge/research system (`src/mcai/knowledge/`): real source
+connectors, SQLite FTS5 storage, schema-v2 embeddings, hybrid vector ranking, cited
+search, provenance, version/loader filters, and a cited `mcai research` command.
+
+The default embedding provider (`local-hash`) is an offline lexical feature-hashing
+vectorizer, **not a neural semantic model**. A real neural provider can be configured
+through the OpenAI-compatible `/embeddings` interface, but its semantic quality has not
+been exercised in this repository. Answers are extractive and do not call an LLM.
+
+**No autonomous Minecraft capability is implemented.** There is no code generation,
+build loop, runtime, vision, or memory yet. Never describe a planned capability as if
+it already works.
 
 When reporting status, always separate:
 
@@ -57,7 +64,7 @@ Keep the status table in [`docs/development-plan.md`](docs/development-plan.md) 
 
 ## 4. Repository conventions
 
-- **Control plane language:** Python 3.12+ (proposed; not yet scaffolded).
+- **Control plane language:** Python 3.12+ (implemented; standard library only so far).
 - **Generated mods:** Java (Forge / NeoForge), built with Gradle.
 - **Documentation:** Markdown in `docs/`, linked from `README.md`.
 - **Diagrams:** Mermaid fenced code blocks.
@@ -111,11 +118,11 @@ minecraft-ai-engineer/
 │   ├── development-plan.md   # Phased build plan, milestones, status
 │   └── installation.md       # Install, configure, and use the control plane
 ├── src/mcai/
-│   ├── cli.py                # CLI: version, config, run, knowledge
+│   ├── cli.py                # CLI: version, config, run, knowledge, research
 │   ├── config/               # Settings, TOML/env loading, validation, secrets
 │   ├── logging/              # JSON/text structured logging, context, redaction
 │   ├── execution/            # Policy enforcement and bounded command runner
-│   └── knowledge/            # Research connectors, FTS5 store, catalog, CLI
+│   └── knowledge/            # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -144,18 +151,30 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Phase 0 uses the Python standard library only (no runtime dependencies) | Keeps the foundation portable and reduces supply-chain surface; FastAPI/Pydantic remain planned for later phases. |
 | 2026-12-11 | Commands are deny-by-default, shell-free, allowlisted, and confined | Prevents accidental or injected execution; the runner is a guardrail, not a sandbox. |
 | 2026-12-11 | Secrets come only from the environment; logs redact secret-like keys and child env is filtered | Avoids committing or leaking credentials. |
-| 2026-12-11 | Phase 1 uses SQLite FTS5 lexical retrieval; semantic embeddings are deferred | FTS5 is in the Python standard library, version-aware, and testable; embeddings need a model/provider decision. |
+| 2026-12-11 | Phase 1 started with SQLite FTS5 lexical retrieval; Phase 1b adds embeddings behind a provider interface | FTS5 is in the Python standard library, version-aware, and testable; keeping it as a fallback avoids coupling retrieval to one embedding vendor. |
 | 2026-12-11 | Sources carry exact version, version family, loader, and verification level | Prevents 1.20.x Forge knowledge from leaking into 1.21.x NeoForge answers and separates official docs from tutorials. |
 | 2026-12-11 | Web/GitHub connectors are allowlisted, bounded, cached, and rate-limited | Fetched content is untrusted; limits protect the host and keep retrieval reproducible. |
 | 2026-12-11 | YouTube tutorials are `unverified`; transcripts may be supplied manually | Tutorials can lag or simplify APIs; automatic YouTube access is often blocked. |
+| 2026-12-11 | Phase 1b keeps FTS5 and adds replaceable embedding providers with hybrid ranking | FTS remains usable with no key; embeddings can improve recall without coupling the store to one vendor. |
+| 2026-12-11 | Default embeddings are offline `local-hash` feature hashing; neural embeddings are opt-in via an OpenAI-compatible endpoint | Keeps phone setup and tests key-free; the default is documented as lexical, not neural semantic, until a real provider is exercised. |
+| 2026-12-11 | Cited research answers are extractive, not LLM-generated | Guarantees every technical bullet maps to a stored passage and avoids invented APIs or citations; LLM synthesis remains future work. |
+| 2026-12-11 | `mcai research` requires `--minecraft-version` and `--loader`; conflicting sources are dropped and reported | Makes Forge/NeoForge and version mixing visible rather than silently blending instructions. |
+| 2026-12-11 | Embedding keys come only from an environment variable named in config; keys are never stored or logged | Preserves the existing secret policy and keeps remote providers optional. |
 
 ## 10. Known gaps
 
-- The control-plane foundation and Phase 1 retrieval system exist and are tested.
-- No LLM research agent, semantic/vector retrieval, automatic source discovery, code
-  understanding, build loop, runtime, vision, memory store, or model integrations yet.
+- The control-plane foundation and Phase 1b knowledge/cited-research system exist and
+  are tested (204 tests at the time of writing).
+- Hybrid retrieval works with the offline `local-hash` provider; a real neural semantic
+  provider is supported by the OpenAI-compatible interface but has not been quality-tested
+  against a live embedding service. Do not claim neural semantic quality yet.
+- No LLM answer synthesis, automatic source discovery, code understanding, build loop,
+  runtime, vision, memory store, or model integrations yet.
+- Vector search is brute-force over filtered stored embeddings; a vector index is future
+  work for large corpora.
 - The knowledge database is local and gitignored; the curated catalog and provenance
-  manifest are committed, and `mcai knowledge bootstrap` reproduces the corpus.
+  manifest are committed, and `mcai knowledge bootstrap` reproduces the corpus and
+  builds local embeddings.
 - No sandbox images exist yet.
 - Java/JDK and Gradle are not installed in the development environment yet.
 - All autonomous capability claims remain **Planned** until implemented and verified.

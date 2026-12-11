@@ -312,6 +312,7 @@ class SearchResult:
     retrieved_at: str
     text: str
     score: float
+    retrieval: str = "fts"
 
     @property
     def citation(self) -> str:
@@ -331,6 +332,7 @@ class SearchResult:
             "retrieved_at": self.retrieved_at,
             "text": self.text,
             "score": self.score,
+            "retrieval": self.retrieval,
             "citation": self.citation,
         }
 

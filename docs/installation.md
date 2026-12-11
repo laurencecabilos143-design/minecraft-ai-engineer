@@ -1,9 +1,11 @@
 # Installation and Usage
 
-> **Scope:** Phase 1 retrieval foundation. The control plane provides configuration,
-> structured logging, safe command execution, and a version-aware knowledge/research
-> system. It does **not** write, build, or run Minecraft mods yet, and there is no LLM
-> research agent. Those capabilities remain planned; see
+> **Scope:** Phase 1b knowledge and cited-research foundation. The control plane
+> provides configuration, structured logging, safe command execution, a version-aware
+> knowledge base with FTS5 + hybrid vector retrieval, and a cited `mcai research`
+> command. The default vector provider is offline feature hashing, not a neural
+> semantic model; answers are extractive and do not call an LLM. It does **not** write,
+> build, or run Minecraft mods yet. Those capabilities remain planned; see
 > [`development-plan.md`](development-plan.md).
 
 ## Requirements
@@ -12,6 +14,9 @@
 - `git`
 - `pip`
 - Network access for `mcai knowledge bootstrap`
+- No paid API key is required for FTS or the offline `local-hash` embeddings
+- A remote neural embedding provider is optional; its key is read from an environment
+  variable named in `[embeddings]`
 
 Java, Gradle, Docker, and Xvfb/Mesa are **not** required for Phases 0–1. They will be
 needed for the build and runtime phases. Automatic YouTube fetching additionally needs
@@ -69,13 +74,18 @@ mcai knowledge init
 mcai knowledge bootstrap
 mcai knowledge stats
 mcai knowledge search "biome modifier" --version 1.21.1 --loader neoforge
+mcai knowledge search "biome modifier" --version 1.21.1 --loader neoforge --hybrid
+mcai research "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge
 ```
 
-`bootstrap` fetches the curated real-source catalog (23 sources at the time of writing)
-and stores 41 documents / 589 chunks with URLs and retrieval dates. The database is
-local (`data/knowledge.db`, gitignored); the committed provenance manifest is
-`knowledge/seed_manifest.json`. See [`../knowledge/README.md`](../knowledge/README.md)
-for source types, version rules, verification levels, and all commands.
+`bootstrap` fetches the curated real-source catalog (23 sources at the time of writing),
+stores 41 documents / 589 chunks with URLs and retrieval dates, and then builds local
+embeddings (589 `local-hash` vectors at the time of writing). Use `--no-embed` to skip
+embedding generation. The database is local (`data/knowledge.db`, gitignored); the
+committed provenance manifest is `knowledge/seed_manifest.json`. See
+[`../knowledge/README.md`](../knowledge/README.md) for source types, version rules,
+verification levels, embedding providers, and all commands.
 
 ## Configuration
 
@@ -127,6 +137,19 @@ allowed_domains = [
   "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
   "minecraft.net", "www.minecraft.net",
 ]
+
+[embeddings]
+provider = "local-hash"       # none | local-hash | openai
+model = "local-hash-v1"
+dimensions = 512
+# Required only for provider = "openai", e.g. https://api.openai.com/v1
+base_url = ""
+# The key is read from this environment variable; never put the key in this file.
+api_key_env = "MCAI_EMBEDDINGS_API_KEY"
+timeout_seconds = 30
+batch_size = 32
+hybrid_weight = 0.5
+candidate_limit = 60
 ```
 
 ### Environment overrides
@@ -154,6 +177,15 @@ allowed_domains = [
 | `MCAI_KNOWLEDGE_CHUNK_SIZE` | Knowledge chunk size in characters. |
 | `MCAI_KNOWLEDGE_CHUNK_OVERLAP` | Knowledge chunk overlap in characters. |
 | `MCAI_KNOWLEDGE_ALLOWED_DOMAINS` | Comma-separated research host allowlist. |
+| `MCAI_EMBEDDINGS_PROVIDER` | `none`, `local-hash`, or `openai`. |
+| `MCAI_EMBEDDINGS_MODEL` | Embedding model name. |
+| `MCAI_EMBEDDINGS_DIMENSIONS` | Vector dimensions (8–4096). |
+| `MCAI_EMBEDDINGS_BASE_URL` | OpenAI-compatible base URL; required for `openai`. |
+| `MCAI_EMBEDDINGS_API_KEY_ENV` | Environment variable that holds the provider key. |
+| `MCAI_EMBEDDINGS_TIMEOUT` | Embedding request timeout in seconds. |
+| `MCAI_EMBEDDINGS_BATCH_SIZE` | Chunks per embedding request. |
+| `MCAI_EMBEDDINGS_HYBRID_WEIGHT` | Vector weight in hybrid ranking (0–1). |
+| `MCAI_EMBEDDINGS_CANDIDATE_LIMIT` | Maximum vector candidates considered. |
 
 ### Secrets
 
@@ -161,6 +193,11 @@ Never put API keys, tokens, or passwords in the config file. Read secrets from t
 environment at the point of use. The command runner passes only variables named in
 `env_allowlist` to child processes, and structured logs redact keys that look like
 secrets (`token`, `secret`, `password`, `api_key`, `authorization`, and similar).
+
+The embedding provider reads its key from the environment variable named by
+`embeddings.api_key_env` (default `MCAI_EMBEDDINGS_API_KEY`). The key is held only in
+memory and is never stored, logged, or printed. The offline `local-hash` provider needs
+no key.
 
 The GitHub connector reads `GITHUB_TOKEN` from the environment for higher API rate
 limits. The token is used only in request headers; it is never stored in the knowledge
@@ -186,7 +223,8 @@ need container isolation, resource quotas, and network egress controls as descri
 
 ## Knowledge and research
 
-The knowledge base stores real sources in SQLite FTS5 with citations. It supports:
+The knowledge base stores real sources in SQLite with FTS5 and optional vector
+embeddings. It supports:
 
 - **Source types:** official docs, Minecraft Wiki, GitHub source, YouTube transcripts,
   Java docs, Gradle docs, and local files.
@@ -195,6 +233,51 @@ The knowledge base stores real sources in SQLite FTS5 with citations. It support
   `unverified` (tutorials).
 - **Provenance:** every source stores its URL and retrieval date.
 - **Safe fetching:** domain allowlist, bounded downloads, rate limits, and caching.
+- **Hybrid retrieval:** FTS5 plus cosine similarity over stored embeddings, with
+  configurable `hybrid_weight`; if embeddings are absent or fail, FTS is used.
+- **Cited research:** `mcai research` returns an extractive answer with source numbers,
+  URLs, versions, loaders, verification levels, conflict warnings, and an explicit
+  insufficient-knowledge response.
+
+### Embeddings
+
+The default provider is `local-hash`: deterministic feature hashing over word unigrams
+and bigrams. It is offline, fast, and key-free, but it is **lexical, not a neural
+semantic model**. To use real neural embeddings, configure any OpenAI-compatible
+`/embeddings` endpoint:
+
+```toml
+[embeddings]
+provider = "openai"
+model = "your-embedding-model"
+dimensions = 1536
+base_url = "https://api.openai.com/v1"
+api_key_env = "MCAI_EMBEDDINGS_API_KEY"
+```
+
+Then export the key and build vectors:
+
+```bash
+export MCAI_EMBEDDINGS_API_KEY=...   # do not put the key in a file
+mcai knowledge embed
+mcai knowledge stats --json
+```
+
+Changing the provider, model, or dimensions requires `mcai knowledge embed --refresh`
+so stored vectors match the active provider. `mcai knowledge embed` is idempotent for
+unchanged chunks and can be limited with `--limit` for a first batch.
+
+### Research command
+
+```bash
+mcai research "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge
+```
+
+Options: `--limit`, `--strict` (exact version only), `--verified-only`, `--fts-only`,
+`--json`, and `--db`. The command requires a Minecraft version and loader so it cannot
+silently mix Forge and NeoForge instructions. If the stored knowledge is insufficient,
+it says so instead of inventing an answer.
 
 To enable automatic YouTube transcript fetching (optional):
 
@@ -215,14 +298,16 @@ The connector never invents a transcript.
 | `mcai config check` | Validate settings and report the config source. |
 | `mcai run [--cwd DIR] [--timeout SECONDS] [--json] -- CMD [ARGS...]` | Run a command under the policy. |
 | `mcai knowledge init` | Create or verify the knowledge database. |
-| `mcai knowledge bootstrap [--refresh] [--only FILTER] [--json]` | Fetch the curated real-source catalog. |
+| `mcai knowledge bootstrap [--refresh] [--only FILTER] [--no-embed] [--json]` | Fetch the curated real-source catalog and build embeddings. |
 | `mcai knowledge add-web URL ...` | Fetch and index a documentation page. |
 | `mcai knowledge add-github REPO ...` | Index source files from a GitHub repository. |
 | `mcai knowledge add-youtube URL ...` | Index a YouTube transcript. |
 | `mcai knowledge add-file PATH ...` | Index a local Markdown/text/HTML file. |
-| `mcai knowledge search QUERY ...` | Search with citations, version/loader filters, and `--json`. |
+| `mcai knowledge search QUERY ... [--hybrid]` | Search with citations, version/loader filters, optional hybrid ranking, and `--json`. |
 | `mcai knowledge stats [--json]` | Show knowledge base counts. |
 | `mcai knowledge sources [--json]` | List indexed sources and provenance. |
+| `mcai knowledge embed [--refresh] [--limit N] [--json]` | Build or refresh embeddings for stored chunks. |
+| `mcai research QUESTION --minecraft-version V --loader L ...` | Answer with cited, version/loader-safe passages. |
 
 Exit codes:
 
@@ -239,7 +324,7 @@ src/mcai/
 ├── config/           # Settings, TOML/env loading, validation, secrets
 ├── logging/          # JSON/text structured logging, context, redaction
 ├── execution/        # Policy enforcement and the bounded runner
-└── knowledge/        # Research connectors, FTS5 store, catalog, CLI
+└── knowledge/        # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
 knowledge/            # Seed manifest and transcript excerpts
 data/                 # Local knowledge DB/cache (gitignored)
 tests/                # pytest suite

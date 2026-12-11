@@ -11,7 +11,12 @@ from mcai import __version__
 from mcai.config import find_config_path, load_settings
 from mcai.errors import CommandRejected, ConfigError, ExecutionError, KnowledgeError
 from mcai.execution import SafeCommandRunner
-from mcai.knowledge.cli import handle_knowledge, register_knowledge_subparser
+from mcai.knowledge.cli import (
+    handle_knowledge,
+    handle_research,
+    register_knowledge_subparser,
+    register_research_subparser,
+)
 from mcai.logging import configure_logging
 
 
@@ -75,6 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     register_knowledge_subparser(subparsers)
+    register_research_subparser(subparsers)
     return parser
 
 
@@ -142,6 +148,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.subcommand == "knowledge":
             configure_logging(settings)
             return handle_knowledge(args, settings)
+        if args.subcommand == "research":
+            configure_logging(settings)
+            return handle_research(args, settings)
     except (ConfigError, CommandRejected, ExecutionError, KnowledgeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

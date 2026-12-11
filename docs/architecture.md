@@ -1,10 +1,12 @@
 # Architecture
 
 > **Status: partially implemented.** The Phase 0 control-plane foundation and the
-> Phase 1 knowledge/retrieval foundation (real source connectors, SQLite FTS5 storage,
-> cited search, provenance, and version filters) are implemented in `src/mcai/`.
-> The autonomous components below — research agent, code intelligence, builds,
-> runtime, vision, memory, and interfaces — remain planned. See
+> Phase 1b knowledge/cited-research foundation (real source connectors, SQLite FTS5 +
+> hybrid vector retrieval, replaceable embedding providers, cited answers, provenance,
+> and version filters) are implemented in `src/mcai/`. The default vector provider is
+> offline lexical feature hashing, not a neural semantic model. The autonomous
+> components below — LLM research synthesis, code intelligence, builds, runtime, vision,
+> memory, and interfaces — remain planned. See
 > [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
@@ -89,24 +91,51 @@ The runner enforces an allowlist, a denylist that wins, timeouts with process-gr
 kill, bounded output, working-directory confinement, and environment filtering. It is a
 guardrail, not a sandbox; container isolation remains required for real workloads.
 
-#### 4.1.2 Implemented knowledge and research system (Phase 1)
+#### 4.1.2 Implemented knowledge and cited-research system (Phase 1b)
 
 | Module | Responsibility |
 |---|---|
 | `mcai.knowledge.models` | Source/document/search records, version normalization, verification levels. |
 | `mcai.knowledge.cleaning` | HTML/text extraction and whitespace normalization. |
 | `mcai.knowledge.chunking` | Deterministic overlapping chunks with word-boundary starts. |
-| `mcai.knowledge.store` | SQLite schema plus FTS5 BM25 search with version/loader/type/verification filters. |
+| `mcai.knowledge.store` | SQLite schema v2, FTS5 BM25, embedding storage, hybrid ranking, and version/loader/type/verification filters. |
+| `mcai.knowledge.embeddings` | Replaceable provider interface, offline `local-hash`, optional OpenAI-compatible `/embeddings`, vector serialization and cosine similarity. |
 | `mcai.knowledge.connectors` | Web docs, GitHub source, YouTube transcripts, local files. |
-| `mcai.knowledge.research` | Fetch → clean → chunk → store orchestration with partial-failure reporting. |
+| `mcai.knowledge.research` | Fetch → clean → chunk → store orchestration, embedding backfill, hybrid search, and research orchestration. |
+| `mcai.knowledge.answer` | Deterministic extractive answer composer with citations, verification labels, conflict warnings, and insufficient-knowledge responses. |
 | `mcai.knowledge.catalog` | Curated real sources with explicit versions and verification levels. |
-| `mcai.knowledge.cli` | `mcai knowledge init/bootstrap/add-*/search/stats/sources`. |
+| `mcai.knowledge.cli` | `mcai knowledge init/bootstrap/add-*/search/stats/sources/embed` and `mcai research`. |
 
 Each source stores its URL, retrieval timestamp, content hash, exact Minecraft version,
 version family, loader, and verification level. Searches include exact and same-family
 versions plus `general` knowledge unless strict filters are requested. Tutorial
 transcripts default to `unverified`; official docs and official loader source default
 to `verified`; the Minecraft Wiki is `community`.
+
+Schema v2 adds a `chunk_embeddings` table keyed by `(chunk_id, provider, model)`. The
+default `local-hash` provider is deterministic feature hashing over word unigrams and
+bigrams; it is lexical, not neural. A real neural provider can be configured through an
+OpenAI-compatible endpoint. Hybrid ranking combines normalized FTS5 scores and cosine
+similarity, with configurable weight, and falls back to FTS when embeddings are missing
+or a provider fails.
+
+```mermaid
+flowchart LR
+    Q[Question + version + loader] --> F[Safety filters]
+    F --> K[FTS5 candidates]
+    F --> V[Stored embedding candidates]
+    K --> R[Hybrid ranking]
+    V --> R
+    R --> C[Extractive cited composer]
+    C --> A[Answer + warnings + sources]
+    C --> I[Insufficient-knowledge response]
+```
+
+The composer never calls a model. Every technical bullet is a retrieved passage with a
+source number; the sources section includes URL, Minecraft version, loader, verification
+level, and retrieval date. Verified material is preferred, community and unverified
+material are capped and labeled, wrong-loader or wrong-version results are dropped
+with a warning, and low passage/title coverage produces a partial-answer warning.
 
 ### 4.2 Agent roles
 
@@ -135,10 +164,13 @@ outputs, duration, and cost.
   Gradle docs, official loader GitHub source, and tutorial transcript excerpts.
   Planned: changelogs, Mojang mappings, broader code search, automatic discovery.
 - **Ingestion pipeline (implemented):** fetch → clean → chunk → store with source
-  metadata and timestamps. Semantic embeddings are planned.
-- **Retrieval (implemented):** FTS5 BM25 lexical search with version, loader, source
-  type, and verification filters; every passage returns a citation. Hybrid
-  keyword + vector retrieval is planned.
+  metadata and timestamps, followed by optional embedding generation.
+- **Retrieval (implemented):** FTS5 BM25 lexical search plus optional hybrid vector
+  ranking, with version, loader, source type, and verification filters; every passage
+  returns a citation. If embeddings are absent or fail, retrieval falls back to FTS.
+- **Answer composition (implemented):** deterministic extractive `mcai research`
+  answers with source numbers, verification sections, version/loader warnings, and an
+  explicit insufficient-knowledge response. LLM synthesis remains planned.
 - **Provenance (implemented):** every stored passage links to its source URL and
   retrieval time; the seed manifest records the real corpus.
 - **Policy:** respect robots/ToS, rate-limit, cache aggressively, and never execute
@@ -234,13 +266,15 @@ flowchart TB
 | `runs` | Experiment records: config, seed, model, outcome | Immutable |
 | `artifacts` | Diffs, build logs, screenshots, world data | Object storage + metadata |
 | `knowledge_documents` | Ingested docs, source URL, version, timestamp | Provenance required |
-| `knowledge_chunks` | Chunk text + embedding | Hybrid retrieval |
+| `knowledge_chunks` | Chunk text + embedding (`chunk_embeddings` in SQLite schema v2) | Hybrid retrieval implemented |
 | `memories` | Distilled successes, failures, playbooks | Typed and searchable |
 | `approvals` | Pending and resolved operator decisions | Audited |
 | `tool_invocations` | Tool, inputs, outputs, duration, cost | Observability |
 
-The primary database is relational with a vector extension (for example, PostgreSQL +
-pgvector). Large binaries live in object storage, not the database.
+Phase 1b stores knowledge in local SQLite, with embeddings in a separate table and
+brute-force cosine ranking over filtered candidates. A relational database with a vector
+extension (for example, PostgreSQL + pgvector) and a vector index remain proposed for
+larger corpora. Large binaries live in object storage, not the database.
 
 ### 4.6 Interfaces
 
@@ -299,7 +333,8 @@ For a terrain/biome request, criteria may include:
 | Control plane | Python 3.12+, FastAPI, Pydantic | Fast iteration; strong async and tooling |
 | Queue | Redis-backed worker queue | Simple, durable enough, easy to operate |
 | Database | PostgreSQL + pgvector | Relational records plus vector search |
-| Knowledge store | SQLite + FTS5 (implemented) | Standard library, local, version-aware; vector search planned |
+| Knowledge store | SQLite + FTS5 + embeddings (implemented) | Standard library, local, version-aware; vector search is brute-force for now |
+| Embedding provider | Offline `local-hash` default; optional OpenAI-compatible endpoint | No key for basic use; replaceable neural provider without store changes |
 | Agent runtime | OpenHands SDK / agent-server (optional) | Reuse proven agent loop and tools |
 | Java parsing | tree-sitter-java | Fast structural indexing |
 | Build | Gradle wrapper, ModDevGradle / ForgeGradle | Standard Forge/NeoForge toolchains |
@@ -330,8 +365,11 @@ Phase 0 implements the command-level subset: deny-by-default allowlisting, shell
 execution, timeouts, bounded output, working-directory confinement, environment
 filtering, and secret redaction in logs. Phase 1 adds the research subset: domain
 allowlists, bounded downloads, per-host rate limiting, response caching,
-environment-only GitHub tokens, and treating fetched content as data. Container
-isolation and egress proxy enforcement remain planned.
+environment-only GitHub tokens, and treating fetched content as data. Phase 1b adds
+embedding-provider keys read only from a configured environment variable (never stored
+or logged), bounded embedding responses, and an extractive composer that treats
+retrieved text as data and never executes it. Container isolation and egress proxy
+enforcement remain planned.
 
 ## 8. Observability
 

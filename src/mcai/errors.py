@@ -25,3 +25,7 @@ class KnowledgeError(McaiError):
 
 class ConnectorError(KnowledgeError):
     """Raised when a research source cannot be fetched or parsed."""
+
+
+class EmbeddingError(KnowledgeError):
+    """Raised when an embedding provider fails or is misconfigured."""

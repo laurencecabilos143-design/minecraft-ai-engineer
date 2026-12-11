@@ -5,7 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Iterable, Mapping
 
+from mcai.errors import EmbeddingError, KnowledgeError
+from mcai.knowledge.answer import AnswerComposer, ResearchAnswer
 from mcai.knowledge.chunking import chunk_text
+from mcai.knowledge.embeddings import EmbeddingProvider
 from mcai.knowledge.models import (
     IngestResult,
     Loader,
@@ -84,12 +87,21 @@ class ResearchService:
         *,
         chunk_size: int = 1200,
         chunk_overlap: int = 200,
+        embedding_provider: EmbeddingProvider | None = None,
+        embedding_batch_size: int = 32,
+        vector_weight: float = 0.5,
+        candidate_limit: int = 60,
         logger=None,
     ) -> None:
         self.store = store
         self.connectors = dict(connectors)
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
+        self.embedding_provider = embedding_provider
+        self.embedding_batch_size = embedding_batch_size
+        self.vector_weight = vector_weight
+        self.candidate_limit = candidate_limit
+        self.answer_composer = AnswerComposer()
         self.logger = logger
 
     def ingest(self, spec: SourceSpec) -> IngestReport:
@@ -141,6 +153,94 @@ class ResearchService:
             reports.append(self.ingest(spec))
         return BootstrapReport(tuple(reports))
 
+    def embedding_ready(self) -> bool:
+        if self.embedding_provider is None:
+            return False
+        return (
+            self.store.embedding_count(
+                self.embedding_provider.name, self.embedding_provider.model
+            )
+            > 0
+        )
+
+    def embedding_info(self) -> dict:
+        provider = self.embedding_provider
+        return {
+            "configured": provider is not None,
+            "provider": provider.name if provider else None,
+            "model": provider.model if provider else None,
+            "dimensions": provider.dimensions if provider else None,
+            "vectors": (
+                self.store.embedding_count(provider.name, provider.model)
+                if provider
+                else 0
+            ),
+            "ready": self.embedding_ready(),
+        }
+
+    def embed_missing(self, *, refresh: bool = False, limit: int | None = None) -> int:
+        provider = self.embedding_provider
+        if provider is None:
+            raise KnowledgeError("embeddings are disabled in configuration")
+        total = 0
+        if refresh:
+            chunks = self.store.chunks_for_embedding(
+                provider=provider.name,
+                model=provider.model,
+                refresh=True,
+                limit=limit,
+            )
+            for start in range(0, len(chunks), self.embedding_batch_size):
+                batch = chunks[start : start + self.embedding_batch_size]
+                vectors = provider.embed([text for _, text in batch])
+                if len(vectors) != len(batch):
+                    raise EmbeddingError(
+                        "embedding provider returned the wrong number of vectors"
+                    )
+                total += self.store.store_embeddings(
+                    list(zip((chunk_id for chunk_id, _ in batch), vectors)),
+                    provider=provider.name,
+                    model=provider.model,
+                    dimensions=provider.dimensions,
+                )
+            return total
+
+        while True:
+            remaining = None if limit is None else limit - total
+            if remaining is not None and remaining <= 0:
+                break
+            batch_limit = self.embedding_batch_size
+            if remaining is not None:
+                batch_limit = min(batch_limit, remaining)
+            chunks = self.store.chunks_for_embedding(
+                provider=provider.name,
+                model=provider.model,
+                limit=batch_limit,
+            )
+            if not chunks:
+                break
+            vectors = provider.embed([text for _, text in chunks])
+            if len(vectors) != len(chunks):
+                raise EmbeddingError(
+                    "embedding provider returned the wrong number of vectors"
+                )
+            total += self.store.store_embeddings(
+                list(zip((chunk_id for chunk_id, _ in chunks), vectors)),
+                provider=provider.name,
+                model=provider.model,
+                dimensions=provider.dimensions,
+            )
+        if self.logger is not None and total:
+            self.logger.info(
+                "knowledge_embeddings_stored",
+                extra={
+                    "provider": provider.name,
+                    "model": provider.model,
+                    "vectors": total,
+                },
+            )
+        return total
+
     def search(
         self,
         query: str,
@@ -151,7 +251,33 @@ class ResearchService:
         verification: Verification | str | None = None,
         limit: int = 10,
         strict_filters: bool = False,
+        hybrid: bool = False,
     ) -> list[SearchResult]:
+        if hybrid and self.embedding_ready():
+            provider = self.embedding_provider
+            try:
+                query_vector = provider.embed([query])[0]
+                return self.store.search(
+                    query,
+                    version=version,
+                    loader=loader,
+                    source_type=source_type,
+                    verification=verification,
+                    limit=limit,
+                    strict_filters=strict_filters,
+                    hybrid=True,
+                    query_vector=query_vector,
+                    embedding_provider=provider.name,
+                    embedding_model=provider.model,
+                    vector_weight=self.vector_weight,
+                    candidate_limit=self.candidate_limit,
+                )
+            except EmbeddingError as exc:
+                if self.logger is not None:
+                    self.logger.warning(
+                        "knowledge_hybrid_search_failed",
+                        extra={"error": str(exc)},
+                    )
         return self.store.search(
             query,
             version=version,
@@ -162,8 +288,87 @@ class ResearchService:
             strict_filters=strict_filters,
         )
 
+    def research(
+        self,
+        question: str,
+        *,
+        minecraft_version: str,
+        loader: Loader | str,
+        limit: int = 10,
+        strict: bool = False,
+        verified_only: bool = False,
+        hybrid: bool = True,
+        max_findings: int = 8,
+    ) -> ResearchAnswer:
+        warnings: list[str] = []
+        mode = "fts"
+        results: list[SearchResult] = []
+        verification = Verification.VERIFIED if verified_only else None
+
+        if hybrid and self.embedding_ready():
+            provider = self.embedding_provider
+            try:
+                query_vector = provider.embed([question])[0]
+                results = self.store.search(
+                    question,
+                    version=minecraft_version,
+                    loader=loader,
+                    verification=verification,
+                    limit=limit,
+                    strict_filters=strict,
+                    hybrid=True,
+                    query_vector=query_vector,
+                    embedding_provider=provider.name,
+                    embedding_model=provider.model,
+                    vector_weight=self.vector_weight,
+                    candidate_limit=self.candidate_limit,
+                )
+                mode = f"hybrid ({provider.name}:{provider.model})"
+            except EmbeddingError as exc:
+                warnings.append(
+                    "Hybrid retrieval failed; the answer uses FTS only. "
+                    f"Provider error: {exc}"
+                )
+                results = self.store.search(
+                    question,
+                    version=minecraft_version,
+                    loader=loader,
+                    verification=verification,
+                    limit=limit,
+                    strict_filters=strict,
+                )
+        else:
+            if hybrid:
+                warnings.append(
+                    "Embeddings are not built for the configured provider; the "
+                    "answer uses FTS only. Run `mcai knowledge embed` to enable "
+                    "hybrid retrieval."
+                )
+            results = self.store.search(
+                question,
+                version=minecraft_version,
+                loader=loader,
+                verification=verification,
+                limit=limit,
+                strict_filters=strict,
+            )
+
+        return self.answer_composer.compose(
+            question,
+            results,
+            minecraft_version=minecraft_version,
+            loader=loader,
+            mode=mode,
+            strict=strict,
+            verified_only=verified_only,
+            max_findings=max_findings,
+            extra_warnings=warnings,
+        )
+
     def stats(self) -> dict:
-        return self.store.stats()
+        stats = self.store.stats()
+        stats["embedding_config"] = self.embedding_info()
+        return stats
 
     def sources(
         self,

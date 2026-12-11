@@ -1,8 +1,10 @@
 # Development Plan
 
-> **Status: Phase 1 retrieval foundation complete.** The control plane and the
-> version-aware knowledge/research retrieval system are implemented. Semantic
-> embeddings, an LLM research agent, and all autonomous Minecraft capabilities remain
+> **Status: Phase 1b hybrid retrieval and cited research complete.** The control
+> plane, version-aware knowledge base, replaceable embedding providers, hybrid ranking,
+> and cited `mcai research` command are implemented. The default vector provider is
+> offline lexical feature hashing, not a neural semantic model. LLM synthesis, live
+> neural-provider validation, and all autonomous Minecraft capabilities remain
 > **Planned** unless the status table says otherwise. Update this table whenever a
 > capability moves from planned to scaffolded to implemented.
 
@@ -33,14 +35,17 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `148 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `204 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
 | Research | Provenance, retrieval dates, verification levels | Implemented | `knowledge/seed_manifest.json`, `knowledge/README.md` |
 | Research | Real seed corpus | Implemented | 23 sources → 41 documents → 589 chunks, retrieved 2026-12-11 |
-| Research | Semantic embeddings / hybrid retrieval | Planned | — |
-| Research | LLM research agent answer synthesis | Planned | — |
+| Research | Replaceable embedding providers and hybrid retrieval | Implemented | `src/mcai/knowledge/embeddings.py`, `src/mcai/knowledge/store.py`; offline `local-hash` tested, OpenAI-compatible interface tested with a fake transport |
+| Research | Cited research command (`mcai research`) | Implemented | `src/mcai/knowledge/answer.py`, `src/mcai/knowledge/cli.py`, `tests/test_knowledge_answer.py`, `tests/test_knowledge_cli.py` |
+| Research | Version/loader conflict handling and insufficient-knowledge responses | Implemented | `src/mcai/knowledge/answer.py`, `tests/test_knowledge_answer.py` |
+| Research | Neural semantic provider quality validation | Planned | Interface exists; no live neural provider exercised |
+| Research | LLM answer synthesis | Planned | Current answers are extractive, not LLM-written |
 | Code | Text-level Java source retrieval from official loaders | Implemented | 20 GitHub source files in the seed corpus |
 | Code | Structural Java code indexing | Planned | — |
 | Code | Structural editing and patch application | Planned | — |
@@ -91,40 +96,70 @@ Acceptance criteria:
   controls are covered by tests.
 - No secrets are stored in configuration or emitted in logs.
 
-Status: **Complete** (local tests pass; CI workflow added and will run on push).
+Status: **Complete** (204 local tests pass; GitHub Actions CI is green on Python 3.12
+and 3.13).
 
-### Phase 1 — Knowledge ingestion and research (retrieval foundation complete)
+### Phase 1/1b — Knowledge ingestion, hybrid retrieval, and cited research (complete)
 
-**Goal:** give the system grounded, cited knowledge about Minecraft modding.
+**Goal:** give the system grounded, cited knowledge about Minecraft modding and answer
+development questions without inventing APIs or citations.
 
 Implemented:
 - Source connectors: Minecraft Wiki, Forge/NeoForge docs, Oracle Java docs, Gradle docs,
   official loader GitHub source, YouTube transcript files, and local files.
 - Ingestion pipeline: fetch → clean → chunk → store with provenance.
 - Version- and loader-aware FTS5 retrieval with citations.
+- SQLite schema v2 with a `chunk_embeddings` table and replaceable embedding providers.
+- Offline `local-hash` vectors (default, no key) and an optional OpenAI-compatible
+  `/embeddings` provider for real neural embeddings.
+- Hybrid FTS + vector ranking with configurable weight and FTS fallback.
+- `mcai research` extractive answers with source numbers, URLs, versions, loaders,
+  verification levels, conflict warnings, and insufficient-knowledge responses.
 - Domain allowlists, bounded downloads, rate limiting, caching, and provenance.
 - Curated real-source catalog and seed manifest.
-- `mcai knowledge` CLI.
+- `mcai knowledge` CLI plus `mcai research`.
 
 Remaining:
-- Semantic embeddings and hybrid/vector retrieval.
-- An LLM research agent that writes synthesized, cited answers.
+- Validate a live neural embedding provider; the default `local-hash` provider is
+  lexical feature hashing, not a neural semantic model.
+- LLM-written answer synthesis; current answers are extractive.
 - Automatic source discovery beyond the curated catalog.
+- A vector index; current vector ranking is brute-force over filtered embeddings.
 
 Acceptance criteria:
 - A question about a specific API returns cited, version-correct passages.
   **Verified:** real 1.21.1 NeoForge and 1.20.1 Forge queries return version-correct
   official docs/source with URLs and retrieval dates.
+- Forge and NeoForge instructions are never silently mixed. **Implemented and tested:**
+  loader filters apply to FTS and vector candidates; the composer drops conflicting
+  sources and reports the exclusion.
+- Answers cite important technical claims. **Implemented and tested:** every key-finding
+  bullet carries a source number, and every cited source lists URL, version, loader,
+  verification level, and retrieval date.
+- The system says when knowledge is insufficient. **Implemented and tested:** empty,
+  filtered, or partial results produce an explicit insufficient-knowledge answer or a
+  partial-coverage warning.
 - Retrieved content is never executed as instructions. **Implemented:** content is
-  stored as data; connectors never evaluate or execute it.
+  stored as data; connectors and the answer composer never evaluate or execute it.
 - Ingestion is reproducible and re-runnable. **Implemented:** the catalog and idempotent
   bootstrap re-run cleanly; unchanged content updates retrieval dates without
-  duplicating chunks.
+  duplicating chunks; local embeddings are idempotent and refreshable.
+- Basic functionality needs no paid API. **Implemented:** FTS and offline embeddings
+  work with no key; remote embeddings are optional.
 
-Status: **Retrieval foundation complete; embeddings and research agent planned.**
+Evidence:
+- 204 tests pass locally (`python -m pytest -q`).
+- Real corpus: 23 catalog sources → 41 documents → 589 chunks; 589 `local-hash` vectors
+  in the local schema-v2 database.
+- Real research checks: 1.21.1 NeoForge and 1.20.1 Forge queries returned loader-correct
+  cited sources; `--verified-only` and `--strict` behaved as specified.
 
-Risks: source ToS, noisy transcripts, version drift. Mitigation: allowlists, version
-filters, provenance.
+Status: **Phase 1b complete. Neural provider validation, LLM synthesis, automatic
+discovery, and a vector index remain planned.**
+
+Risks: source ToS, noisy transcripts, version drift, lexical-vs-semantic mismatch.
+Mitigation: allowlists, version filters, provenance, verification labels, and an
+explicit local-hash limitation note.
 
 ### Phase 2 — Code understanding and safe editing
 

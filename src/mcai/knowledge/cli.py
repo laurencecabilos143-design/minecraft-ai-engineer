@@ -11,10 +11,11 @@ from dataclasses import replace
 from pathlib import Path
 
 from mcai.config import Settings
-from mcai.errors import KnowledgeError
+from mcai.errors import EmbeddingError, KnowledgeError
 from mcai.logging import get_logger
 
 from .catalog import filter_catalog
+from .embeddings import create_embedding_provider
 from .connectors import (
     FileCache,
     FileConnector,
@@ -129,6 +130,7 @@ def register_knowledge_subparser(subparsers: argparse._SubParsersAction) -> None
     )
     bootstrap.add_argument("--refresh", action="store_true")
     bootstrap.add_argument("--only", default=None, help="filter by URL or title substring")
+    bootstrap.add_argument("--no-embed", action="store_true", help="skip embedding generation")
     bootstrap.add_argument("--json", action="store_true")
 
     search = sub.add_parser("search", help="search indexed knowledge with citations")
@@ -143,6 +145,7 @@ def register_knowledge_subparser(subparsers: argparse._SubParsersAction) -> None
     )
     search.add_argument("--limit", type=int, default=10)
     search.add_argument("--strict", action="store_true")
+    search.add_argument("--hybrid", action="store_true", help="combine FTS with embeddings when available")
     search.add_argument("--json", action="store_true")
 
     stats = sub.add_parser("stats", help="show knowledge base counts")
@@ -153,6 +156,57 @@ def register_knowledge_subparser(subparsers: argparse._SubParsersAction) -> None
     sources.add_argument("--version", default=None)
     sources.add_argument("--loader", choices=[item.value for item in Loader], default=None)
     sources.add_argument("--json", action="store_true")
+
+    embed = sub.add_parser("embed", help="build or refresh chunk embeddings")
+    embed.add_argument("--refresh", action="store_true")
+    embed.add_argument("--limit", type=int, default=None)
+    embed.add_argument("--json", action="store_true")
+
+
+def register_research_subparser(subparsers: argparse._SubParsersAction) -> None:
+    parser = subparsers.add_parser(
+        "research",
+        help="answer a Minecraft development question with cited sources",
+    )
+    parser.add_argument("question", nargs="+")
+    parser.add_argument("--minecraft-version", required=True, dest="minecraft_version")
+    parser.add_argument("--loader", required=True, choices=[item.value for item in Loader])
+    parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--verified-only", action="store_true")
+    parser.add_argument("--fts-only", action="store_true")
+    parser.add_argument("--db", type=Path, default=None)
+    parser.add_argument("--json", action="store_true")
+
+
+def handle_research(args: argparse.Namespace, settings: Settings) -> int:
+    db_path = args.db or settings.knowledge.database_path
+    try:
+        store = KnowledgeStore(db_path)
+    except Exception as exc:
+        print(f"error: cannot open knowledge database {db_path}: {exc}", file=sys.stderr)
+        return 2
+    try:
+        service = _build_service(store, settings)
+        answer = service.research(
+            " ".join(args.question),
+            minecraft_version=args.minecraft_version,
+            loader=args.loader,
+            limit=args.limit,
+            strict=args.strict,
+            verified_only=args.verified_only,
+            hybrid=not args.fts_only,
+        )
+        if args.json:
+            print(json.dumps(answer.to_dict(), indent=2, sort_keys=True))
+        else:
+            sys.stdout.write(answer.answer)
+        return 0
+    except (KnowledgeError, ValueError, OSError, sqlite3.Error) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        store.close()
 
 
 def handle_knowledge(args: argparse.Namespace, settings: Settings) -> int:
@@ -187,6 +241,8 @@ def handle_knowledge(args: argparse.Namespace, settings: Settings) -> int:
             return _stats(args, service)
         if command == "sources":
             return _sources(args, service)
+        if command == "embed":
+            return _embed(args, service)
         raise KnowledgeError(f"unknown knowledge command: {command}")
     except (KnowledgeError, ValueError, OSError, sqlite3.Error) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -217,6 +273,7 @@ def _build_service(store: KnowledgeStore, settings: Settings) -> ResearchService
     )
     youtube = YouTubeTranscriptConnector()
     file = FileConnector(max_bytes=knowledge.max_download_bytes)
+    embedding_provider = create_embedding_provider(settings.embeddings)
     connectors = {
         SourceType.OFFICIAL_DOCS: web,
         SourceType.WIKI: web,
@@ -231,6 +288,10 @@ def _build_service(store: KnowledgeStore, settings: Settings) -> ResearchService
         connectors,
         chunk_size=knowledge.chunk_size,
         chunk_overlap=knowledge.chunk_overlap,
+        embedding_provider=embedding_provider,
+        embedding_batch_size=settings.embeddings.batch_size,
+        vector_weight=settings.embeddings.hybrid_weight,
+        candidate_limit=settings.embeddings.candidate_limit,
         logger=get_logger("knowledge"),
     )
 
@@ -349,15 +410,56 @@ def _bootstrap(args, service: ResearchService) -> int:
                 file=sys.stderr,
             )
     result = BootstrapReport(tuple(reports))
+    embedded = 0
+    embedding_error = None
+    if not args.no_embed and service.embedding_provider is not None:
+        try:
+            embedded = service.embed_missing()
+            print(
+                f"[embeddings] {embedded} new vector(s) with "
+                f"{service.embedding_provider.name}:{service.embedding_provider.model}",
+                file=sys.stderr,
+            )
+        except (KnowledgeError, EmbeddingError) as exc:
+            embedding_error = str(exc)
+            print(f"[embeddings] skipped: {embedding_error}", file=sys.stderr)
     if args.json:
-        print(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+        payload = result.to_dict()
+        payload["embeddings_added"] = embedded
+        payload["embedding_error"] = embedding_error
+        print(json.dumps(payload, indent=2, sort_keys=True))
     else:
         print(
             f"bootstrap: {result.success_count} succeeded, "
             f"{result.failure_count} failed, "
-            f"{result.document_count} document(s), {result.chunk_count} chunk(s)"
+            f"{result.document_count} document(s), {result.chunk_count} chunk(s), "
+            f"{embedded} new embedding(s)"
         )
     return 0 if result.success_count else 1
+
+
+def _embed(args, service: ResearchService) -> int:
+    if service.embedding_provider is None:
+        print(
+            "error: embeddings are disabled; set embeddings.provider to local-hash or openai",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        added = service.embed_missing(refresh=args.refresh, limit=args.limit)
+    except (KnowledgeError, EmbeddingError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    info = service.embedding_info()
+    if args.json:
+        payload = {"added": added, **info}
+        print(json.dumps(payload, indent=2, sort_keys=True))
+    else:
+        print(
+            f"embedded {added} chunk(s) with {info['provider']}:{info['model']} "
+            f"({info['vectors']} total vector(s))"
+        )
+    return 0
 
 
 def _search(args, service: ResearchService) -> int:
@@ -370,7 +472,13 @@ def _search(args, service: ResearchService) -> int:
         verification=args.verification,
         limit=args.limit,
         strict_filters=args.strict,
+        hybrid=args.hybrid,
     )
+    if args.hybrid and not service.embedding_ready():
+        print(
+            "warning: hybrid requested but embeddings are not built; used FTS only",
+            file=sys.stderr,
+        )
     if args.json:
         print(json.dumps([result.to_dict() for result in results], indent=2, sort_keys=True))
         return 0
@@ -397,8 +505,17 @@ def _stats(args, service: ResearchService) -> int:
     print(f"database: {stats['database_path']} (schema {stats['schema_version']})")
     print(
         f"sources: {stats['sources']}  documents: {stats['documents']}  "
-        f"chunks: {stats['chunks']}"
+        f"chunks: {stats['chunks']}  embeddings: {stats.get('embeddings', 0)}"
     )
+    embedding_config = stats.get("embedding_config", {})
+    if embedding_config:
+        print(
+            "embedding config: "
+            f"provider={embedding_config.get('provider')} "
+            f"model={embedding_config.get('model')} "
+            f"ready={embedding_config.get('ready')} "
+            f"vectors={embedding_config.get('vectors')}"
+        )
     for key in ("by_source_type", "by_version", "by_loader", "by_verification"):
         values = stats[key]
         rendered = ", ".join(f"{name}={count}" for name, count in values.items())

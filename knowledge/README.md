@@ -1,21 +1,24 @@
 # Minecraft Knowledge and Research System
 
-> **Status: Phase 1 retrieval foundation implemented.**
+> **Status: Phase 1b hybrid retrieval and cited research implemented.**
 > The system can fetch real documentation, GitHub source, and tutorial transcripts,
-> store them with provenance and version tags, and return cited passages. Semantic
-> embeddings, an LLM answer-writing agent, and automatic source discovery are **not**
-> implemented yet.
+> store them with provenance and version tags, return cited passages, combine FTS5 with
+> optional vector ranking, and answer development questions with an extractive cited
+> report. The default `local-hash` vector provider is lexical feature hashing, not a
+> neural semantic model. An LLM answer-writing agent and automatic source discovery are
+> **not** implemented yet.
 
 ## What is stored
 
 The knowledge base is a local SQLite database (`data/knowledge.db`, gitignored) with
-three layers:
+schema v2:
 
 | Layer | Contents |
 |---|---|
 | `sources` | URL, title, publisher, source type, Minecraft version, loader, verification level, retrieval date, content hash, metadata |
 | `documents` | Cleaned text for each source |
 | `chunks` | Overlapping passages indexed with SQLite FTS5 (BM25 ranking) |
+| `chunk_embeddings` | One vector per chunk, keyed by provider and model; used for hybrid ranking |
 
 Every result carries a citation: title, URL, and retrieval date. A source is never
 stored without a URL and retrieval timestamp.
@@ -31,6 +34,8 @@ Minecraft versions are first-class:
 A search for `1.21.1` includes exact `1.21.1`, same-family `1.21.x`, and `general`
 documents. Use `--strict` to require the exact version. Loader filters work the same
 way: `neoforge` includes `general` loader documents unless `--strict` is used.
+`mcai research` requires both a version and a loader, applies the same filters to FTS
+and vector candidates, and drops/report sources that conflict with the request.
 
 ## Verification levels
 
@@ -54,9 +59,11 @@ and **589 chunks**:
 - 4 YouTube tutorial transcript excerpts: NeoForge 1.21.1 worldgen/tree/bush and Forge
   1.20.1 custom biomes
 
-The exact URLs, versions, loaders, verification levels, retrieval dates, content
-hashes, and chunk counts are recorded in [`seed_manifest.json`](seed_manifest.json).
-The database itself is local and gitignored because it is generated data.
+The local database also contains **589 `local-hash` vectors** (512 dimensions) for the
+589 chunks. The exact URLs, versions, loaders, verification levels, retrieval dates,
+content hashes, and chunk counts are recorded in
+[`seed_manifest.json`](seed_manifest.json). The database and vectors are local and
+gitignored because they are generated data.
 
 The transcript files in [`transcripts/`](transcripts/) are **excerpts** retrieved from
 the public tutorial pages, not full transcripts. They are labeled
@@ -73,8 +80,18 @@ mcai knowledge init
 # Fetch the curated real-source catalog (requires network; GitHub uses GITHUB_TOKEN if set).
 mcai knowledge bootstrap
 
+# Build or refresh local embeddings (idempotent; no key required for local-hash).
+mcai knowledge embed
+
 # Search with citations and version/loader filters.
 mcai knowledge search "biome modifier add features" --version 1.21.1 --loader neoforge
+
+# Hybrid FTS + vector search.
+mcai knowledge search "biome modifier add features" --version 1.21.1 --loader neoforge --hybrid
+
+# Cited research answer (requires version and loader).
+mcai research "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge
 
 # Search only unverified tutorial claims.
 mcai knowledge search "configured feature placed feature" --verification unverified
@@ -103,7 +120,36 @@ mcai knowledge search "terrain generation" --json
 ```
 
 `mcai knowledge --db PATH ...` selects a different database. Options go before the
-subcommand.
+subcommand. `mcai research` takes `--db PATH` on the research command itself.
+
+## Hybrid retrieval and embeddings
+
+The store keeps FTS5 as the lexical baseline. Hybrid ranking combines normalized FTS5
+scores with cosine similarity over stored vectors:
+
+- `embeddings.provider = "local-hash"` (default): offline feature hashing over word
+  unigrams and bigrams. Deterministic, fast, and key-free, but **lexical, not neural
+  semantic**.
+- `embeddings.provider = "openai"`: any OpenAI-compatible `/embeddings` endpoint,
+  including a local server. The key is read from the environment variable named by
+  `embeddings.api_key_env`; it is never stored or logged.
+- `embeddings.provider = "none"`: FTS only.
+
+Hybrid ranking is used by `mcai research` when vectors exist and by
+`mcai knowledge search --hybrid`. If vectors are missing or the provider fails, search
+falls back to FTS. Changing provider, model, or dimensions requires
+`mcai knowledge embed --refresh`.
+
+## Cited research answers
+
+`mcai research` is deterministic and extractive: every technical bullet comes from a
+retrieved passage and carries a source number. The sources section includes URL,
+Minecraft version, loader, verification level, and retrieval date. Verified material is
+preferred; community and unverified material are capped and labeled. Wrong-loader or
+wrong-version sources are excluded with a warning. Low passage coverage or a weak
+source-title match produces a partial-answer warning. If the stored knowledge is
+insufficient, the command says so instead of inventing APIs or citations. It does not
+call an LLM and does not execute retrieved content.
 
 ## YouTube notes
 
@@ -126,6 +172,8 @@ transcript file with `--transcript-file`. The connector never invents a transcri
   `knowledge.cache_ttl_seconds`.
 - `GITHUB_TOKEN` is read from the environment only; it is never written to the
   database, logs, or manifest.
+- Embedding-provider keys are read from the configured environment variable only; they
+  are never stored, logged, or printed. The offline `local-hash` provider needs no key.
 - Fetched content is stored as data. It is never executed as instructions.
 - The knowledge base is not a sandbox; untrusted content should still be treated with
   suspicion.
@@ -140,13 +188,17 @@ mcai knowledge stats
 ```
 
 Re-running `bootstrap` is idempotent: unchanged content updates the retrieval date
-without duplicating chunks; changed content replaces the old chunks.
+without duplicating chunks; changed content replaces the old chunks. `bootstrap` builds
+local embeddings after ingestion by default; use `--no-embed` to skip that step.
 
 ## Not implemented yet
 
-- Semantic embeddings and vector/hybrid retrieval (current retrieval is lexical FTS5).
-- An LLM research agent that writes a synthesized, cited answer.
+- Neural semantic embedding quality in the default provider; `local-hash` is lexical
+  feature hashing. A live OpenAI-compatible provider has not been quality-tested.
+- An LLM research agent that writes a synthesized, cited answer. Current answers are
+  extractive.
 - Automatic source discovery/crawling beyond the curated catalog.
+- A vector index; vector ranking is brute-force over filtered stored embeddings.
 - Code understanding, builds, Minecraft runtime, screenshots, and memory.
 - Mobile UI beyond the CLI.
 
@@ -154,13 +206,15 @@ without duplicating chunks; changed content replaces the old chunks.
 
 ```text
 src/mcai/knowledge/
+├── answer.py           # Extractive cited answer composer and warnings
 ├── catalog.py          # Curated real sources with versions and verification
 ├── chunking.py         # Deterministic overlapping chunks
 ├── cleaning.py         # HTML/text extraction
-├── cli.py              # mcai knowledge ... commands
+├── cli.py              # mcai knowledge ... and mcai research commands
+├── embeddings.py       # Replaceable embedding providers and vector helpers
 ├── models.py           # Source/document/search records and version rules
-├── research.py         # Fetch → chunk → store orchestration
-├── store.py            # SQLite + FTS5 storage and search
+├── research.py         # Fetch → chunk → store, embeddings, hybrid search, research
+├── store.py            # SQLite schema v2, FTS5 + embedding storage and hybrid search
 └── connectors/         # Web, GitHub, YouTube, and local-file connectors
 knowledge/
 ├── README.md

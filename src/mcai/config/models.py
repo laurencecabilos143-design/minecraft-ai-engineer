@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import urlparse
 
 from mcai.errors import ConfigError
 
@@ -179,6 +181,85 @@ class ExecutionPolicy:
 
 
 @dataclass(frozen=True)
+class EmbeddingSettings:
+    """Settings for replaceable embedding providers and hybrid ranking."""
+
+    provider: str = "local-hash"
+    model: str = "local-hash-v1"
+    dimensions: int = 512
+    base_url: str = ""
+    api_key_env: str = "MCAI_EMBEDDINGS_API_KEY"
+    timeout_seconds: float = 30.0
+    batch_size: int = 32
+    hybrid_weight: float = 0.5
+    candidate_limit: int = 60
+
+    def __post_init__(self) -> None:
+        provider = str(self.provider).strip().lower()
+        if provider not in {"none", "local-hash", "openai"}:
+            raise ConfigError(
+                "embeddings.provider must be one of none, local-hash, openai"
+            )
+        object.__setattr__(self, "provider", provider)
+        model = str(self.model).strip()
+        if not model:
+            raise ConfigError("embeddings.model must be a non-empty string")
+        object.__setattr__(self, "model", model)
+        dimensions = _positive_int(self.dimensions, "embeddings.dimensions")
+        if not 8 <= dimensions <= 4096:
+            raise ConfigError("embeddings.dimensions must be between 8 and 4096")
+        object.__setattr__(self, "dimensions", dimensions)
+        base_url = str(self.base_url or "").strip().rstrip("/")
+        if provider == "openai":
+            if not base_url:
+                raise ConfigError(
+                    "embeddings.base_url is required for the openai provider"
+                )
+            parsed = urlparse(base_url)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                raise ConfigError("embeddings.base_url must be an http(s) URL")
+        object.__setattr__(self, "base_url", base_url)
+        api_key_env = str(self.api_key_env or "").strip()
+        if api_key_env and not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", api_key_env):
+            raise ConfigError("embeddings.api_key_env must be an environment variable name")
+        object.__setattr__(self, "api_key_env", api_key_env)
+        object.__setattr__(
+            self,
+            "timeout_seconds",
+            _positive_number(self.timeout_seconds, "embeddings.timeout_seconds"),
+        )
+        object.__setattr__(
+            self, "batch_size", _positive_int(self.batch_size, "embeddings.batch_size")
+        )
+        weight = float(self.hybrid_weight)
+        if not 0.0 <= weight <= 1.0:
+            raise ConfigError("embeddings.hybrid_weight must be between 0 and 1")
+        object.__setattr__(self, "hybrid_weight", weight)
+        object.__setattr__(
+            self,
+            "candidate_limit",
+            _positive_int(self.candidate_limit, "embeddings.candidate_limit"),
+        )
+
+    @property
+    def enabled(self) -> bool:
+        return self.provider != "none"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "provider": self.provider,
+            "model": self.model,
+            "dimensions": self.dimensions,
+            "base_url": self.base_url,
+            "api_key_env": self.api_key_env,
+            "timeout_seconds": float(self.timeout_seconds),
+            "batch_size": self.batch_size,
+            "hybrid_weight": float(self.hybrid_weight),
+            "candidate_limit": self.candidate_limit,
+        }
+
+
+@dataclass(frozen=True)
 class KnowledgeSettings:
     """Settings for the version-aware research knowledge base."""
 
@@ -292,6 +373,7 @@ class Settings:
     log_format: str = "json"
     execution: ExecutionPolicy = field(default_factory=ExecutionPolicy)
     knowledge: KnowledgeSettings = field(default_factory=KnowledgeSettings)
+    embeddings: EmbeddingSettings = field(default_factory=EmbeddingSettings)
 
     def __post_init__(self) -> None:
         environment = str(self.environment).lower()
@@ -319,6 +401,8 @@ class Settings:
             raise ConfigError("execution must be an ExecutionPolicy instance")
         if not isinstance(self.knowledge, KnowledgeSettings):
             raise ConfigError("knowledge must be a KnowledgeSettings instance")
+        if not isinstance(self.embeddings, EmbeddingSettings):
+            raise ConfigError("embeddings must be an EmbeddingSettings instance")
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable representation of the settings."""
@@ -339,4 +423,5 @@ class Settings:
                 ),
             },
             "knowledge": self.knowledge.to_dict(),
+            "embeddings": self.embeddings.to_dict(),
         }

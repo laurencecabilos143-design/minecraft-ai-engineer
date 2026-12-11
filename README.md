@@ -4,12 +4,14 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: Phase 1 knowledge foundation complete.**
-> The system now has a version-aware research knowledge base with real source
-> connectors (docs, GitHub, YouTube transcripts, local files), cited FTS5 search, and
-> provenance. **No autonomous Minecraft capability is implemented yet** — the research
-> agent, code generation, building, world launching, vision, and memory remain planned.
-> See the status table in [`docs/development-plan.md`](docs/development-plan.md).
+> **Status: Phase 1b knowledge and cited research foundation complete.**
+> The system now has a version-aware knowledge base with FTS5 plus hybrid vector
+> retrieval, replaceable embedding providers, and a cited `mcai research` command.
+> The default offline vector provider is feature hashing, not a neural semantic model;
+> a real neural provider can be configured through the OpenAI-compatible interface.
+> Answers are extractive and do not call an LLM. **No autonomous Minecraft capability
+> is implemented yet** — code generation, building, world launching, vision, and memory
+> remain planned. See [`docs/development-plan.md`](docs/development-plan.md).
 
 ---
 
@@ -29,20 +31,27 @@ not committed to this repository.
 Implemented and tested:
 
 - Python package `mcai` with a CLI (`mcai version`, `mcai config ...`, `mcai run ...`,
-  `mcai knowledge ...`).
+  `mcai knowledge ...`, `mcai research ...`).
 - Configuration from defaults, TOML, and `MCAI_*` environment variables.
 - Structured JSON/text logging with context binding and secret redaction.
 - Deny-by-default command runner: allowlist, no shell, timeouts, bounded output,
   working-directory confinement, and environment filtering.
 - Version-aware knowledge base: SQLite FTS5, cited results, retrieval dates, source
   URLs, verification levels, and version/loader filters.
+- Hybrid retrieval: FTS5 plus replaceable embedding providers (offline `local-hash`
+  by default; optional OpenAI-compatible neural embeddings). FTS-only mode still works
+  without any API key.
+- `mcai research` composes a cited, organized answer from retrieved passages, labels
+  verified/community/unverified material, warns about version or loader conflicts, and
+  states when the stored knowledge is insufficient. It is extractive, not LLM-written.
 - Real source connectors for documentation pages, GitHub source, YouTube transcripts,
   and local files, with domain allowlists, caching, rate limits, and bounded downloads.
 - A real seed corpus of 23 sources → 41 documents → 589 chunks (retrieved 2026-12-11).
-- 148 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- 589 offline local-hash vectors built locally (schema v2; the database is gitignored).
+- 204 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
-**Not implemented yet:** an LLM research agent that writes synthesized answers,
-semantic/vector retrieval, automatic source discovery, Java code understanding and
+**Not implemented yet:** neural semantic embedding quality in the default provider,
+LLM-written answer synthesis, automatic source discovery, Java code understanding and
 editing, Gradle builds, Minecraft world launching, screenshots and vision analysis,
 autonomous iteration, memory, and the mobile interface.
 
@@ -55,8 +64,11 @@ mcai version
 python -m pytest -q
 
 mcai knowledge init
-mcai knowledge bootstrap          # real network retrieval
+mcai knowledge bootstrap          # real network retrieval; builds local embeddings
 mcai knowledge search "biome modifier" --version 1.21.1 --loader neoforge
+mcai knowledge search "biome modifier" --version 1.21.1 --loader neoforge --hybrid
+mcai research "How do I create a custom biome?" \
+  --minecraft-version 1.21.1 --loader neoforge
 ```
 
 See [`docs/installation.md`](docs/installation.md) for configuration, the safe execution
@@ -64,10 +76,13 @@ model, and the CLI reference.
 
 ## Knowledge base
 
-The Phase 1 system stores real documentation, official source code, and tutorial
-transcripts in a version-aware SQLite FTS5 database. Every result includes its URL and
-retrieval date, and tutorial claims are marked unverified. See
-[`knowledge/README.md`](knowledge/README.md) for sources, provenance, and commands.
+The Phase 1b system stores real documentation, official source code, and tutorial
+transcripts in a version-aware SQLite database with FTS5 and optional vector embeddings.
+Every result includes its URL, retrieval date, Minecraft version, loader, and
+verification level; tutorial claims are marked unverified. `mcai research` returns an
+extractive answer whose technical bullets carry source numbers, plus explicit warnings
+for missing or conflicting knowledge. See [`knowledge/README.md`](knowledge/README.md)
+for sources, provenance, provider configuration, and commands.
 
 ## Goals
 
@@ -205,7 +220,7 @@ minecraft-ai-engineer/
 |---|---|---|
 | 0 | Foundation: docs, conventions, control-plane utilities, tests, CI | Complete |
 | 1 | Knowledge ingestion and cited retrieval | Complete (retrieval foundation) |
-| 1b | Semantic retrieval and research agent | Planned |
+| 1b | Hybrid retrieval and cited research assistant | Complete (offline vectors; optional neural provider) |
 | 2 | Code understanding and safe editing | Planned |
 | 3 | Build and compile loop (Forge/NeoForge) | Planned |
 | 4 | Headless Minecraft runtime and screenshots | Planned |

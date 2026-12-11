@@ -39,3 +39,19 @@ allowed_domains = [
   "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
   "minecraft.net", "www.minecraft.net",
 ]
+
+[embeddings]
+# local-hash: offline feature-hashing vectors (default; no key, not neural semantic).
+# openai: any OpenAI-compatible /embeddings endpoint (real neural embeddings; key from env).
+# none: disable embeddings and use FTS only.
+provider = "local-hash"
+model = "local-hash-v1"
+dimensions = 512
+# Required only for provider = "openai", e.g. https://api.openai.com/v1
+base_url = ""
+# The key is read from this environment variable; never put the key in this file.
+api_key_env = "MCAI_EMBEDDINGS_API_KEY"
+timeout_seconds = 30
+batch_size = 32
+hybrid_weight = 0.5
+candidate_limit = 60

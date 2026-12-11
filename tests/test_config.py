@@ -310,3 +310,92 @@ def test_knowledge_negative_delay_rejected():
 
     with pytest.raises(ConfigError, match="non-negative"):
         KnowledgeSettings(request_delay_seconds=-1)
+
+
+def test_embedding_defaults():
+    settings = Settings()
+    assert settings.embeddings.provider == "local-hash"
+    assert settings.embeddings.dimensions == 512
+    assert settings.embeddings.enabled is True
+    assert settings.to_dict()["embeddings"]["provider"] == "local-hash"
+    assert "api_key" not in settings.to_dict()["embeddings"]
+
+
+def test_embedding_toml(tmp_path):
+    path = _write_config(
+        tmp_path,
+        """
+[embeddings]
+provider = "openai"
+model = "test-embed"
+dimensions = 256
+base_url = "https://embed.example.com/v1"
+api_key_env = "TEST_EMBED_KEY"
+timeout_seconds = 12
+batch_size = 8
+hybrid_weight = 0.7
+candidate_limit = 20
+""",
+    )
+    settings = load_settings(path, env={})
+    assert settings.embeddings.provider == "openai"
+    assert settings.embeddings.model == "test-embed"
+    assert settings.embeddings.dimensions == 256
+    assert settings.embeddings.base_url == "https://embed.example.com/v1"
+    assert settings.embeddings.api_key_env == "TEST_EMBED_KEY"
+    assert settings.embeddings.hybrid_weight == 0.7
+    assert settings.embeddings.candidate_limit == 20
+
+
+def test_embedding_env_overrides():
+    settings = load_settings(
+        env={
+            "MCAI_EMBEDDINGS_PROVIDER": "none",
+            "MCAI_EMBEDDINGS_MODEL": "env-model",
+            "MCAI_EMBEDDINGS_DIMENSIONS": "128",
+            "MCAI_EMBEDDINGS_HYBRID_WEIGHT": "0.25",
+            "MCAI_EMBEDDINGS_BATCH_SIZE": "4",
+        }
+    )
+    assert settings.embeddings.provider == "none"
+    assert settings.embeddings.model == "env-model"
+    assert settings.embeddings.dimensions == 128
+    assert settings.embeddings.hybrid_weight == 0.25
+    assert settings.embeddings.batch_size == 4
+    assert settings.embeddings.enabled is False
+
+
+def test_unknown_embedding_key_raises(tmp_path):
+    path = _write_config(tmp_path, "[embeddings]\nbogus = 1\n")
+    with pytest.raises(ConfigError, match="unknown embeddings config keys"):
+        load_settings(path, env={})
+
+
+def test_openai_embedding_provider_requires_base_url():
+    from mcai.config import EmbeddingSettings
+
+    with pytest.raises(ConfigError, match="base_url"):
+        EmbeddingSettings(provider="openai", model="m")
+
+
+def test_embedding_dimensions_bounds():
+    from mcai.config import EmbeddingSettings
+
+    with pytest.raises(ConfigError, match="between 8 and 4096"):
+        EmbeddingSettings(dimensions=4)
+    with pytest.raises(ConfigError, match="between 8 and 4096"):
+        EmbeddingSettings(dimensions=8192)
+
+
+def test_embedding_hybrid_weight_bounds():
+    from mcai.config import EmbeddingSettings
+
+    with pytest.raises(ConfigError, match="between 0 and 1"):
+        EmbeddingSettings(hybrid_weight=1.5)
+
+
+def test_embedding_api_key_env_must_be_a_name():
+    from mcai.config import EmbeddingSettings
+
+    with pytest.raises(ConfigError, match="environment variable name"):
+        EmbeddingSettings(api_key_env="not a name")

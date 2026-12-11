@@ -9,13 +9,13 @@ from typing import Any, Mapping
 
 from mcai.errors import ConfigError
 
-from .models import ExecutionPolicy, KnowledgeSettings, Settings
+from .models import EmbeddingSettings, ExecutionPolicy, KnowledgeSettings, Settings
 
 ENV_CONFIG_PATH = "MCAI_CONFIG"
 DEFAULT_CONFIG_RELATIVE_PATH = Path("config") / "mcai.toml"
 
 _TOP_LEVEL_KEYS = frozenset(
-    {"environment", "log_level", "log_format", "execution", "knowledge"}
+    {"environment", "log_level", "log_format", "execution", "knowledge", "embeddings"}
 )
 _EXECUTION_KEYS = frozenset(
     {
@@ -25,6 +25,19 @@ _EXECUTION_KEYS = frozenset(
         "max_output_bytes",
         "env_allowlist",
         "workspace_root",
+    }
+)
+_EMBEDDING_KEYS = frozenset(
+    {
+        "provider",
+        "model",
+        "dimensions",
+        "base_url",
+        "api_key_env",
+        "timeout_seconds",
+        "batch_size",
+        "hybrid_weight",
+        "candidate_limit",
     }
 )
 _KNOWLEDGE_KEYS = frozenset(
@@ -104,6 +117,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     result = dict(data)
     execution = _section(result, "execution")
     knowledge = _section(result, "knowledge")
+    embeddings = _section(result, "embeddings")
 
     for env_name, key in (
         ("MCAI_ENVIRONMENT", "environment"),
@@ -178,8 +192,46 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
             env["MCAI_KNOWLEDGE_ALLOWED_DOMAINS"]
         )
 
+    if "MCAI_EMBEDDINGS_PROVIDER" in env:
+        embeddings["provider"] = _require_non_empty(
+            "MCAI_EMBEDDINGS_PROVIDER", env["MCAI_EMBEDDINGS_PROVIDER"]
+        )
+    if "MCAI_EMBEDDINGS_MODEL" in env:
+        embeddings["model"] = _require_non_empty(
+            "MCAI_EMBEDDINGS_MODEL", env["MCAI_EMBEDDINGS_MODEL"]
+        )
+    if "MCAI_EMBEDDINGS_DIMENSIONS" in env:
+        embeddings["dimensions"] = _parse_int(
+            "MCAI_EMBEDDINGS_DIMENSIONS", env["MCAI_EMBEDDINGS_DIMENSIONS"]
+        )
+    if "MCAI_EMBEDDINGS_BASE_URL" in env:
+        embeddings["base_url"] = _require_non_empty(
+            "MCAI_EMBEDDINGS_BASE_URL", env["MCAI_EMBEDDINGS_BASE_URL"]
+        )
+    if "MCAI_EMBEDDINGS_API_KEY_ENV" in env:
+        embeddings["api_key_env"] = _require_non_empty(
+            "MCAI_EMBEDDINGS_API_KEY_ENV", env["MCAI_EMBEDDINGS_API_KEY_ENV"]
+        )
+    if "MCAI_EMBEDDINGS_TIMEOUT" in env:
+        embeddings["timeout_seconds"] = _parse_float(
+            "MCAI_EMBEDDINGS_TIMEOUT", env["MCAI_EMBEDDINGS_TIMEOUT"]
+        )
+    if "MCAI_EMBEDDINGS_BATCH_SIZE" in env:
+        embeddings["batch_size"] = _parse_int(
+            "MCAI_EMBEDDINGS_BATCH_SIZE", env["MCAI_EMBEDDINGS_BATCH_SIZE"]
+        )
+    if "MCAI_EMBEDDINGS_HYBRID_WEIGHT" in env:
+        embeddings["hybrid_weight"] = _parse_float(
+            "MCAI_EMBEDDINGS_HYBRID_WEIGHT", env["MCAI_EMBEDDINGS_HYBRID_WEIGHT"]
+        )
+    if "MCAI_EMBEDDINGS_CANDIDATE_LIMIT" in env:
+        embeddings["candidate_limit"] = _parse_int(
+            "MCAI_EMBEDDINGS_CANDIDATE_LIMIT", env["MCAI_EMBEDDINGS_CANDIDATE_LIMIT"]
+        )
+
     result["execution"] = execution
     result["knowledge"] = knowledge
+    result["embeddings"] = embeddings
     return result
 
 
@@ -196,6 +248,13 @@ def _build_settings(data: dict[str, Any]) -> Settings:
     if unknown_execution:
         raise ConfigError(
             "unknown execution config keys: " + ", ".join(sorted(unknown_execution))
+        )
+
+    embeddings_raw = _section(data, "embeddings")
+    unknown_embeddings = set(embeddings_raw) - _EMBEDDING_KEYS
+    if unknown_embeddings:
+        raise ConfigError(
+            "unknown embeddings config keys: " + ", ".join(sorted(unknown_embeddings))
         )
 
     knowledge_raw = _section(data, "knowledge")
@@ -281,12 +340,43 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         ),
     )
 
+    embeddings = EmbeddingSettings(
+        provider=_as_str(
+            embeddings_raw.get("provider", "local-hash"), "embeddings.provider"
+        ),
+        model=_as_str(
+            embeddings_raw.get("model", "local-hash-v1"), "embeddings.model"
+        ),
+        dimensions=_as_int(
+            embeddings_raw.get("dimensions", 512), "embeddings.dimensions"
+        ),
+        base_url=_as_str(embeddings_raw.get("base_url", ""), "embeddings.base_url"),
+        api_key_env=_as_str(
+            embeddings_raw.get("api_key_env", "MCAI_EMBEDDINGS_API_KEY"),
+            "embeddings.api_key_env",
+        ),
+        timeout_seconds=_as_float(
+            embeddings_raw.get("timeout_seconds", 30.0),
+            "embeddings.timeout_seconds",
+        ),
+        batch_size=_as_int(
+            embeddings_raw.get("batch_size", 32), "embeddings.batch_size"
+        ),
+        hybrid_weight=_as_float(
+            embeddings_raw.get("hybrid_weight", 0.5), "embeddings.hybrid_weight"
+        ),
+        candidate_limit=_as_int(
+            embeddings_raw.get("candidate_limit", 60), "embeddings.candidate_limit"
+        ),
+    )
+
     return Settings(
         environment=_as_str(data.get("environment", "development"), "environment"),
         log_level=_as_str(data.get("log_level", "INFO"), "log_level"),
         log_format=_as_str(data.get("log_format", "json"), "log_format"),
         execution=execution,
         knowledge=knowledge,
+        embeddings=embeddings,
     )
 
 

@@ -68,7 +68,7 @@ def test_ingest_and_stats(store):
     assert stats["by_version"] == {"1.21.1": 1}
     assert stats["by_loader"] == {"neoforge": 1}
     assert stats["by_verification"] == {"verified": 1}
-    assert stats["schema_version"] == 1
+    assert stats["schema_version"] == 2
 
 
 def test_same_content_is_unchanged_and_updates_retrieval_time(store):
@@ -287,3 +287,174 @@ def test_same_url_different_versions_are_separate_sources(store):
     assert store.stats()["sources"] == 2
     assert len(store.list_sources(version="1.20.1")) == 1
     assert len(store.list_sources(version="1.21.1")) == 1
+
+
+def test_schema_migrates_v1_database(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.execute("PRAGMA user_version = 1")
+    conn.commit()
+    conn.close()
+    store = KnowledgeStore(path)
+    try:
+        assert store.schema_version == 2
+        row = store.connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'chunk_embeddings'"
+        ).fetchone()
+        assert row is not None
+    finally:
+        store.close()
+
+
+def test_embedding_storage_count_and_stats(store):
+    ingest(store, make_doc("https://example.com/a", "alpha biome"))
+    chunks = store.chunks_for_embedding(provider="test", model="test-v1")
+    assert chunks
+    stored = store.store_embeddings(
+        [(chunk_id, [1.0, 0.0]) for chunk_id, _ in chunks],
+        provider="test",
+        model="test-v1",
+        dimensions=2,
+    )
+    assert stored == len(chunks)
+    assert store.embedding_count() == len(chunks)
+    assert store.embedding_count("test", "test-v1") == len(chunks)
+    assert store.embedding_stats() == {"test:test-v1": len(chunks)}
+    assert store.stats()["embeddings"] == len(chunks)
+    assert store.chunks_for_embedding(provider="test", model="test-v1") == []
+
+
+def test_embedding_upsert_and_delete_source(store):
+    result = ingest(store, make_doc("https://example.com/a", "alpha biome"))
+    chunks = store.chunks_for_embedding(provider="test", model="test-v1")
+    chunk_id = chunks[0][0]
+    store.store_embeddings(
+        [(chunk_id, [1.0, 0.0])], provider="test", model="test-v1", dimensions=2
+    )
+    store.store_embeddings(
+        [(chunk_id, [0.0, 1.0])], provider="test", model="test-v1", dimensions=2
+    )
+    assert store.embedding_count("test", "test-v1") == 1
+    assert store.delete_source(result.source_id) is True
+    assert store.embedding_count() == 0
+
+
+def test_changed_content_removes_old_embeddings(store):
+    ingest(store, make_doc("https://example.com/a", "alpha biome"))
+    chunks = store.chunks_for_embedding(provider="test", model="test-v1")
+    store.store_embeddings(
+        [(chunk_id, [1.0, 0.0]) for chunk_id, _ in chunks],
+        provider="test",
+        model="test-v1",
+        dimensions=2,
+    )
+    assert store.embedding_count() == len(chunks)
+    ingest(store, make_doc("https://example.com/a", "beta terrain"))
+    assert store.embedding_count() == 0
+
+
+def test_hybrid_ranking_combines_fts_and_vectors(store):
+    ingest(store, make_doc("https://example.com/a", "alpha biome"))
+    ingest(store, make_doc("https://example.com/b", "beta terrain"))
+    chunks = store.chunks_for_embedding(provider="test", model="test-v1")
+    by_text = {text: chunk_id for chunk_id, text in chunks}
+    store.store_embeddings(
+        [
+            (by_text["alpha biome"], [1.0, 0.0]),
+            (by_text["beta terrain"], [0.0, 1.0]),
+        ],
+        provider="test",
+        model="test-v1",
+        dimensions=2,
+    )
+
+    fts = store.search("beta", limit=2)
+    assert fts[0].text == "beta terrain"
+
+    vector_first = store.search(
+        "beta",
+        limit=2,
+        hybrid=True,
+        query_vector=[1.0, 0.0],
+        embedding_provider="test",
+        embedding_model="test-v1",
+        vector_weight=1.0,
+        candidate_limit=10,
+    )
+    assert vector_first[0].text == "alpha biome"
+    assert vector_first[0].retrieval == "hybrid"
+
+    fts_first = store.search(
+        "beta",
+        limit=2,
+        hybrid=True,
+        query_vector=[1.0, 0.0],
+        embedding_provider="test",
+        embedding_model="test-v1",
+        vector_weight=0.0,
+        candidate_limit=10,
+    )
+    assert fts_first[0].text == "beta terrain"
+
+
+def test_hybrid_filters_apply_to_vector_candidates(store):
+    ingest(
+        store,
+        make_doc(
+            "https://example.com/forge",
+            "forge biome",
+            version="1.20.1",
+            loader=Loader.FORGE,
+        ),
+    )
+    ingest(
+        store,
+        make_doc(
+            "https://example.com/neo",
+            "neoforge biome",
+            version="1.21.1",
+            loader=Loader.NEOFORGE,
+        ),
+    )
+    chunks = store.chunks_for_embedding(provider="test", model="test-v1")
+    store.store_embeddings(
+        [(chunk_id, [1.0, 0.0]) for chunk_id, _ in chunks],
+        provider="test",
+        model="test-v1",
+        dimensions=2,
+    )
+    results = store.search(
+        "biome",
+        version="1.21.1",
+        loader="neoforge",
+        limit=10,
+        hybrid=True,
+        query_vector=[1.0, 0.0],
+        embedding_provider="test",
+        embedding_model="test-v1",
+        vector_weight=1.0,
+    )
+    assert results
+    assert {result.loader for result in results} == {Loader.NEOFORGE}
+    assert {result.minecraft_version for result in results} <= {"1.21.1", "general"}
+
+
+def test_hybrid_without_embeddings_falls_back_to_fts(store):
+    ingest(store, make_doc("https://example.com/a", "alpha biome"))
+    results = store.search(
+        "alpha",
+        hybrid=True,
+        query_vector=[1.0, 0.0],
+        embedding_provider="missing",
+        embedding_model="missing-v1",
+    )
+    assert results
+    assert results[0].retrieval == "fts"
+
+
+def test_hybrid_rejects_invalid_vector_weight(store):
+    with pytest.raises(KnowledgeError):
+        store.search("alpha", hybrid=True, query_vector=[1.0], vector_weight=2.0)

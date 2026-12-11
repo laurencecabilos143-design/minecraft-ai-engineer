@@ -262,3 +262,210 @@ def test_knowledge_bootstrap_unknown_filter_returns_2(tmp_path, capsys):
     )
     assert code == 2
     assert "no catalog sources matched" in capsys.readouterr().err
+
+
+def _add_doc(
+    tmp_path,
+    capsys,
+    content,
+    *,
+    title="Doc",
+    version="1.21.1",
+    loader="neoforge",
+    verification="verified",
+):
+    db = tmp_path / "knowledge.db"
+    path = tmp_path / "doc.txt"
+    path.write_text(content, encoding="utf-8")
+    code = main(
+        [
+            "knowledge",
+            "--db",
+            str(db),
+            "add-file",
+            str(path),
+            "--title",
+            title,
+            "--version",
+            version,
+            "--loader",
+            loader,
+            "--verification",
+            verification,
+        ]
+    )
+    assert code == 0
+    capsys.readouterr()
+    return db
+
+
+def test_knowledge_embed_and_hybrid_search(tmp_path, capsys):
+    db = _add_doc(tmp_path, capsys, "Biome modifiers add features to biomes.")
+    assert main(["knowledge", "--db", str(db), "embed", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["added"] > 0
+    assert payload["ready"] is True
+    assert payload["provider"] == "local-hash"
+
+    assert main(["knowledge", "--db", str(db), "stats", "--json"]) == 0
+    stats = json.loads(capsys.readouterr().out)
+    assert stats["embeddings"] > 0
+    assert stats["embedding_config"]["ready"] is True
+
+    assert main(
+        ["knowledge", "--db", str(db), "search", "biome", "--hybrid", "--json"]
+    ) == 0
+    results = json.loads(capsys.readouterr().out)
+    assert results
+    assert results[0]["retrieval"] == "hybrid"
+
+
+def test_research_command_text_and_json(tmp_path, capsys):
+    db = _add_doc(
+        tmp_path,
+        capsys,
+        "Biome modifiers add placed features to biomes. "
+        "Use a biome modifier to add features to a biome.",
+    )
+    code = main(
+        [
+            "research",
+            "How do I add features to a biome?",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "neoforge",
+            "--db",
+            str(db),
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "## Key findings" in out
+    assert "[1]" in out
+    assert "file://" in out
+    assert "Minecraft 1.21.1 | neoforge | verified" in out
+
+    code = main(
+        [
+            "research",
+            "How do I add features to a biome?",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "neoforge",
+            "--db",
+            str(db),
+            "--json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["citations"]
+    assert payload["minecraft_version"] == "1.21.1"
+    assert payload["loader"] == "neoforge"
+    assert payload["mode"] == "fts"
+
+
+def test_research_requires_version_and_loader():
+    with pytest.raises(SystemExit):
+        main(["research", "How do I create a biome?"])
+
+
+def test_research_insufficient_knowledge(tmp_path, capsys):
+    db = tmp_path / "empty.db"
+    code = main(
+        [
+            "research",
+            "How do I create a custom dimension?",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "neoforge",
+            "--db",
+            str(db),
+        ]
+    )
+    assert code == 0
+    assert "do not have enough stored" in capsys.readouterr().out
+
+
+def test_research_verified_only_with_unverified_source(tmp_path, capsys):
+    db = _add_doc(
+        tmp_path,
+        capsys,
+        "A tutorial about custom biome features.",
+        title="Tutorial",
+        verification="unverified",
+    )
+    code = main(
+        [
+            "research",
+            "How do I add features to a biome?",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "neoforge",
+            "--verified-only",
+            "--db",
+            str(db),
+        ]
+    )
+    assert code == 0
+    assert "do not have enough stored" in capsys.readouterr().out
+
+
+def test_research_loader_safety(tmp_path, capsys):
+    db = tmp_path / "knowledge.db"
+    for title, loader, content in (
+        ("Forge Doc", "forge", "Forge biome modifiers add features to biomes."),
+        ("Neo Doc", "neoforge", "NeoForge biome modifiers add features to biomes."),
+    ):
+        path = tmp_path / f"{loader}.txt"
+        path.write_text(content, encoding="utf-8")
+        assert main(
+            [
+                "knowledge",
+                "--db",
+                str(db),
+                "add-file",
+                str(path),
+                "--title",
+                title,
+                "--version",
+                "1.21.1",
+                "--loader",
+                loader,
+                "--verification",
+                "verified",
+            ]
+        ) == 0
+        capsys.readouterr()
+
+    code = main(
+        [
+            "research",
+            "How do I add features to a biome?",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "neoforge",
+            "--db",
+            str(db),
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Neo Doc" in out
+    assert "Forge Doc" not in out
+
+
+def test_knowledge_embed_disabled(tmp_path, capsys):
+    config = tmp_path / "mcai.toml"
+    config.write_text('[embeddings]\nprovider = "none"\n', encoding="utf-8")
+    db = tmp_path / "knowledge.db"
+    code = main(
+        ["--config", str(config), "knowledge", "--db", str(db), "embed"]
+    )
+    assert code == 2
+    assert "disabled" in capsys.readouterr().err

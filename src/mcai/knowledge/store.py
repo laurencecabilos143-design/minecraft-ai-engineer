@@ -5,10 +5,13 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Sequence
 
 from mcai.errors import KnowledgeError
+
+from .embeddings import cosine_similarity, deserialize_vector, serialize_vector
 
 from .models import (
     IngestResult,
@@ -26,7 +29,7 @@ from .models import (
     utc_now,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
@@ -79,6 +82,19 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
     text,
     tokenize='porter unicode61'
 );
+
+CREATE TABLE IF NOT EXISTS chunk_embeddings (
+    chunk_id INTEGER NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    dimensions INTEGER NOT NULL,
+    vector BLOB NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (chunk_id, provider, model)
+);
+
+CREATE INDEX IF NOT EXISTS idx_chunk_embeddings_provider
+    ON chunk_embeddings(provider, model);
 """
 
 
@@ -145,6 +161,11 @@ class KnowledgeStore:
             )
 
     def _delete_chunks(self, document_id: int) -> None:
+        self._conn.execute(
+            "DELETE FROM chunk_embeddings WHERE chunk_id IN "
+            "(SELECT id FROM chunks WHERE document_id = ?)",
+            (document_id,),
+        )
         self._conn.execute(
             "DELETE FROM chunks_fts WHERE rowid IN "
             "(SELECT id FROM chunks WHERE document_id = ?)",
@@ -308,7 +329,65 @@ class KnowledgeStore:
             retrieved_at=retrieved_at,
         )
 
-    def search(
+    @staticmethod
+    def _filter_clauses(
+        *,
+        version: str | None,
+        loader: Loader | str | None,
+        source_type: SourceType | str | None,
+        verification: Verification | str | None,
+        strict_filters: bool,
+    ) -> tuple[list[str], list[Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if version:
+            info = normalize_version(version)
+            if strict_filters:
+                clauses.append("s.minecraft_version = ?")
+                params.append(info.exact)
+            else:
+                clauses.append(
+                    "(s.minecraft_version = ? OR s.version_family = ? "
+                    "OR s.minecraft_version = 'general')"
+                )
+                params.extend([info.exact, info.family])
+        if loader:
+            loader_value = normalize_loader(loader).value
+            if strict_filters:
+                clauses.append("s.loader = ?")
+                params.append(loader_value)
+            else:
+                clauses.append("(s.loader = ? OR s.loader = 'general')")
+                params.append(loader_value)
+        if source_type:
+            clauses.append("s.source_type = ?")
+            params.append(normalize_source_type(source_type).value)
+        if verification:
+            clauses.append("s.verification = ?")
+            params.append(normalize_verification(verification).value)
+        return clauses, params
+
+    @staticmethod
+    def _row_to_search_result(
+        row: sqlite3.Row, *, score: float, retrieval: str
+    ) -> SearchResult:
+        return SearchResult(
+            chunk_id=int(row["chunk_id"]),
+            source_id=int(row["source_id"]),
+            title=row["title"],
+            url=row["url"],
+            publisher=row["publisher"],
+            source_type=SourceType(row["source_type"]),
+            minecraft_version=row["minecraft_version"],
+            loader=Loader(row["loader"]),
+            verification=Verification(row["verification"]),
+            retrieved_at=row["retrieved_at"],
+            text=row["text"],
+            score=score,
+            retrieval=retrieval,
+        )
+
+    def _search_fts(
         self,
         query: str,
         *,
@@ -319,10 +398,14 @@ class KnowledgeStore:
         limit: int = 10,
         strict_filters: bool = False,
     ) -> list[SearchResult]:
-        if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
-            raise KnowledgeError("limit must be a positive integer")
-
         match_query = build_match_query(query)
+        clauses, params = self._filter_clauses(
+            version=version,
+            loader=loader,
+            source_type=source_type,
+            verification=verification,
+            strict_filters=strict_filters,
+        )
         sql = [
             "SELECT c.id AS chunk_id, c.text, s.id AS source_id, s.title, s.url,",
             "s.publisher, s.source_type, s.minecraft_version, s.loader,",
@@ -333,55 +416,279 @@ class KnowledgeStore:
             "JOIN sources s ON s.id = d.source_id",
             "WHERE chunks_fts MATCH ?",
         ]
-        params: list[Any] = [match_query]
-
-        if version:
-            info = normalize_version(version)
-            if strict_filters:
-                sql.append("AND s.minecraft_version = ?")
-                params.append(info.exact)
-            else:
-                sql.append(
-                    "AND (s.minecraft_version = ? OR s.version_family = ? "
-                    "OR s.minecraft_version = 'general')"
-                )
-                params.extend([info.exact, info.family])
-        if loader:
-            loader_value = normalize_loader(loader).value
-            if strict_filters:
-                sql.append("AND s.loader = ?")
-                params.append(loader_value)
-            else:
-                sql.append("AND (s.loader = ? OR s.loader = 'general')")
-                params.append(loader_value)
-        if source_type:
-            sql.append("AND s.source_type = ?")
-            params.append(normalize_source_type(source_type).value)
-        if verification:
-            sql.append("AND s.verification = ?")
-            params.append(normalize_verification(verification).value)
-
+        params = [match_query, *params]
+        if clauses:
+            sql.append("AND " + " AND ".join(clauses))
         sql.append("ORDER BY rank LIMIT ?")
         params.append(limit)
-
         rows = self._conn.execute(" ".join(sql), params).fetchall()
         return [
-            SearchResult(
-                chunk_id=int(row["chunk_id"]),
-                source_id=int(row["source_id"]),
-                title=row["title"],
-                url=row["url"],
-                publisher=row["publisher"],
-                source_type=SourceType(row["source_type"]),
-                minecraft_version=row["minecraft_version"],
-                loader=Loader(row["loader"]),
-                verification=Verification(row["verification"]),
-                retrieved_at=row["retrieved_at"],
-                text=row["text"],
-                score=-float(row["rank"]),
+            self._row_to_search_result(
+                row, score=-float(row["rank"]), retrieval="fts"
             )
             for row in rows
         ]
+
+    def search(
+        self,
+        query: str,
+        *,
+        version: str | None = None,
+        loader: Loader | str | None = None,
+        source_type: SourceType | str | None = None,
+        verification: Verification | str | None = None,
+        limit: int = 10,
+        strict_filters: bool = False,
+        hybrid: bool = False,
+        query_vector: Sequence[float] | None = None,
+        embedding_provider: str | None = None,
+        embedding_model: str | None = None,
+        vector_weight: float = 0.5,
+        candidate_limit: int = 60,
+    ) -> list[SearchResult]:
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
+            raise KnowledgeError("limit must be a positive integer")
+        if not 0.0 <= float(vector_weight) <= 1.0:
+            raise KnowledgeError("vector_weight must be between 0 and 1")
+        if (
+            not isinstance(candidate_limit, int)
+            or isinstance(candidate_limit, bool)
+            or candidate_limit <= 0
+        ):
+            raise KnowledgeError("candidate_limit must be a positive integer")
+
+        if (
+            hybrid
+            and query_vector is not None
+            and embedding_provider
+            and embedding_model
+        ):
+            return self._search_hybrid(
+                query,
+                query_vector=query_vector,
+                embedding_provider=embedding_provider,
+                embedding_model=embedding_model,
+                version=version,
+                loader=loader,
+                source_type=source_type,
+                verification=verification,
+                limit=limit,
+                strict_filters=strict_filters,
+                vector_weight=vector_weight,
+                candidate_limit=candidate_limit,
+            )
+        return self._search_fts(
+            query,
+            version=version,
+            loader=loader,
+            source_type=source_type,
+            verification=verification,
+            limit=limit,
+            strict_filters=strict_filters,
+        )
+
+    def _search_hybrid(
+        self,
+        query: str,
+        *,
+        query_vector: Sequence[float],
+        embedding_provider: str,
+        embedding_model: str,
+        version: str | None,
+        loader: Loader | str | None,
+        source_type: SourceType | str | None,
+        verification: Verification | str | None,
+        limit: int,
+        strict_filters: bool,
+        vector_weight: float,
+        candidate_limit: int,
+    ) -> list[SearchResult]:
+        candidate_limit = max(candidate_limit, limit)
+        try:
+            fts_results = self._search_fts(
+                query,
+                version=version,
+                loader=loader,
+                source_type=source_type,
+                verification=verification,
+                limit=candidate_limit,
+                strict_filters=strict_filters,
+            )
+        except KnowledgeError:
+            fts_results = []
+
+        rows = self.load_embeddings(
+            provider=embedding_provider,
+            model=embedding_model,
+            version=version,
+            loader=loader,
+            source_type=source_type,
+            verification=verification,
+            strict_filters=strict_filters,
+        )
+        scored: list[tuple[float, sqlite3.Row]] = []
+        for row in rows:
+            vector = deserialize_vector(row["vector"], int(row["dimensions"]))
+            similarity = cosine_similarity(query_vector, vector)
+            if similarity > 0.0:
+                scored.append((similarity, row))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        scored = scored[:candidate_limit]
+
+        if not scored:
+            return fts_results
+
+        fts_by_id = {result.chunk_id: result for result in fts_results}
+        vector_by_id = {
+            int(row["chunk_id"]): (similarity, row) for similarity, row in scored
+        }
+        max_fts = max((result.score for result in fts_results), default=0.0)
+
+        merged: list[SearchResult] = []
+        for chunk_id in set(fts_by_id) | set(vector_by_id):
+            if chunk_id in fts_by_id:
+                base = fts_by_id[chunk_id]
+                fts_score = base.score / max_fts if max_fts > 0.0 else 0.0
+            else:
+                similarity, row = vector_by_id[chunk_id]
+                base = self._row_to_search_result(
+                    row, score=similarity, retrieval="hybrid"
+                )
+                fts_score = 0.0
+            vector_score = max(0.0, vector_by_id.get(chunk_id, (0.0, None))[0])
+            combined = (1.0 - vector_weight) * fts_score + vector_weight * vector_score
+            merged.append(replace(base, score=combined, retrieval="hybrid"))
+
+        merged.sort(key=lambda result: result.score, reverse=True)
+        return merged[:limit]
+
+    def chunks_for_embedding(
+        self,
+        *,
+        provider: str,
+        model: str,
+        refresh: bool = False,
+        limit: int | None = None,
+    ) -> list[tuple[int, str]]:
+        if not provider or not model:
+            raise KnowledgeError("provider and model are required for embeddings")
+        if limit is not None and (
+            not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0
+        ):
+            raise KnowledgeError("limit must be a positive integer")
+        if refresh:
+            sql = "SELECT c.id AS chunk_id, c.text FROM chunks c ORDER BY c.id"
+            params: list[Any] = []
+        else:
+            sql = (
+                "SELECT c.id AS chunk_id, c.text FROM chunks c "
+                "LEFT JOIN chunk_embeddings e ON e.chunk_id = c.id "
+                "AND e.provider = ? AND e.model = ? "
+                "WHERE e.chunk_id IS NULL ORDER BY c.id"
+            )
+            params = [provider, model]
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(limit)
+        rows = self._conn.execute(sql, params).fetchall()
+        return [(int(row["chunk_id"]), row["text"]) for row in rows]
+
+    def store_embeddings(
+        self,
+        items: Sequence[tuple[int, Sequence[float]]],
+        *,
+        provider: str,
+        model: str,
+        dimensions: int,
+    ) -> int:
+        if not provider or not model:
+            raise KnowledgeError("provider and model are required for embeddings")
+        if not isinstance(dimensions, int) or isinstance(dimensions, bool) or dimensions <= 0:
+            raise KnowledgeError("dimensions must be a positive integer")
+        now = isoformat_z(utc_now())
+        with self._conn:
+            for chunk_id, vector in items:
+                if len(vector) != dimensions:
+                    raise KnowledgeError(
+                        f"vector for chunk {chunk_id} has {len(vector)} dimensions, "
+                        f"expected {dimensions}"
+                    )
+                self._conn.execute(
+                    """
+                    INSERT INTO chunk_embeddings
+                        (chunk_id, provider, model, dimensions, vector, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(chunk_id, provider, model) DO UPDATE SET
+                        dimensions = excluded.dimensions,
+                        vector = excluded.vector,
+                        created_at = excluded.created_at
+                    """,
+                    (
+                        chunk_id,
+                        provider,
+                        model,
+                        dimensions,
+                        serialize_vector(vector),
+                        now,
+                    ),
+                )
+        return len(items)
+
+    def embedding_count(
+        self, provider: str | None = None, model: str | None = None
+    ) -> int:
+        sql = "SELECT COUNT(*) FROM chunk_embeddings WHERE 1 = 1"
+        params: list[Any] = []
+        if provider:
+            sql += " AND provider = ?"
+            params.append(provider)
+        if model:
+            sql += " AND model = ?"
+            params.append(model)
+        return int(self._conn.execute(sql, params).fetchone()[0])
+
+    def embedding_stats(self) -> dict[str, int]:
+        rows = self._conn.execute(
+            "SELECT provider, model, COUNT(*) AS count FROM chunk_embeddings "
+            "GROUP BY provider, model ORDER BY count DESC"
+        ).fetchall()
+        return {
+            f"{row['provider']}:{row['model']}": int(row["count"]) for row in rows
+        }
+
+    def load_embeddings(
+        self,
+        *,
+        provider: str,
+        model: str,
+        version: str | None = None,
+        loader: Loader | str | None = None,
+        source_type: SourceType | str | None = None,
+        verification: Verification | str | None = None,
+        strict_filters: bool = False,
+    ) -> list[sqlite3.Row]:
+        clauses, params = self._filter_clauses(
+            version=version,
+            loader=loader,
+            source_type=source_type,
+            verification=verification,
+            strict_filters=strict_filters,
+        )
+        sql = [
+            "SELECT c.id AS chunk_id, c.text, e.vector, e.dimensions,",
+            "s.id AS source_id, s.title, s.url, s.publisher, s.source_type,",
+            "s.minecraft_version, s.loader, s.verification, s.retrieved_at",
+            "FROM chunk_embeddings e",
+            "JOIN chunks c ON c.id = e.chunk_id",
+            "JOIN documents d ON d.id = c.document_id",
+            "JOIN sources s ON s.id = d.source_id",
+            "WHERE e.provider = ? AND e.model = ?",
+        ]
+        params = [provider, model, *params]
+        if clauses:
+            sql.append("AND " + " AND ".join(clauses))
+        sql.append("ORDER BY c.id")
+        return self._conn.execute(" ".join(sql), params).fetchall()
 
     def stats(self) -> dict[str, Any]:
         def count(sql: str, params: Sequence[Any] = ()) -> int:
@@ -400,6 +707,8 @@ class KnowledgeStore:
             "sources": count("SELECT COUNT(*) FROM sources"),
             "documents": count("SELECT COUNT(*) FROM documents"),
             "chunks": count("SELECT COUNT(*) FROM chunks"),
+            "embeddings": self.embedding_count(),
+            "embedding_providers": self.embedding_stats(),
             "by_source_type": grouped("source_type"),
             "by_version": grouped("minecraft_version"),
             "by_loader": grouped("loader"),
