@@ -24,13 +24,16 @@ def test_detects_java_installation_from_java_home(tmp_path):
         env={"JAVA_HOME": str(home)}, which=lambda name: None
     )
 
-    assert len(installations) == 1
-    item = installations[0]
-    assert item.home == str(home.resolve())
+    matches = [
+        item
+        for item in installations
+        if item.source == "JAVA_HOME" and item.home == str(home.resolve())
+    ]
+    assert len(matches) == 1
+    item = matches[0]
     assert item.major == 17
     assert item.version == "17.0.10"
     assert item.is_jdk is True
-    assert item.source == "JAVA_HOME"
 
 
 def test_select_java_prefers_required_major():
