@@ -1,27 +1,30 @@
 # Installation and Usage
 
-> **Scope:** Phase 5 vision-analysis foundation. The control plane provides
-> configuration, structured logging, safe command execution, a version-aware knowledge
-> base with FTS5 + hybrid vector retrieval, cited `mcai research`, grounded `mcai ask`,
-> project/code inspection and safe editing, safe Gradle build inspection/execution, and a
-> container-only runtime layer. `mcai project inspect/index` detects Gradle/Java
-> projects, Forge/NeoForge versions, dependencies, mod metadata, Java symbols, and
-> relationships. `mcai code explain/search/diff/apply/rollback` navigates source and
-> applies path-confined, explicitly approved edits with diffs and backups. `mcai build
-> inspect/setup/run/clean/report` checks Java/Gradle compatibility, runs only allowlisted
-> Gradle tasks through the safe runner, retains logs/reports, and extracts diagnostics.
-> `mcai runtime inspect/prepare/launch/status/stop/report` detects Java and launch
-> configurations, snapshots projects outside the source tree, constructs network-isolated
-> and resource-limited container commands, manages lifecycle, and collects evidence.
-> `mcai vision inspect/analyze/compare/report` validates screenshots and reference images,
-> locates Phase 4 runtime evidence, calls a replaceable image-capable provider when
-> configured, separates observations from guesses, and writes structured reports. The
-> default vector provider is offline feature hashing, not a neural semantic model; the
-> default LLM and vision providers are `none`. The system does **not** generate Java, run
-> an autonomous fix loop, capture screenshots, or launch Minecraft on the host. No runtime
-> image is bundled, the Docker daemon is unavailable here, no real Minecraft launch or
-> world generation has been verified, and no live image model has processed a real
-> screenshot. See [`development-plan.md`](development-plan.md).
+> **Scope:** Phase 6 host-execution and screenshot-capture foundation. The control plane
+> provides configuration, structured logging, safe command execution, a version-aware
+> knowledge base with FTS5 + hybrid vector retrieval, cited `mcai research`, grounded
+> `mcai ask`, project/code inspection and safe editing, safe Gradle build
+> inspection/execution, a container runtime layer, a vision-analysis layer, and an
+> approval-gated host execution/screenshot-capture layer. `mcai project inspect/index`
+> detects Gradle/Java projects, Forge/NeoForge versions, dependencies, mod metadata, Java
+> symbols, and relationships. `mcai code explain/search/diff/apply/rollback` navigates
+> source and applies path-confined, explicitly approved edits with diffs and backups.
+> `mcai build inspect/setup/run/clean/report` checks Java/Gradle compatibility, runs only
+> allowlisted Gradle tasks through the safe runner, retains logs/reports, and extracts
+> diagnostics. `mcai runtime inspect/prepare/launch/status/stop/capture/analyze/report`
+> detects Java and launch configurations, snapshots projects outside the source tree,
+> constructs network-isolated and resource-limited container commands, can run a fixed
+> Gradle client/server command on a trusted host, captures the current Minecraft
+> viewpoint through X11/`xdotool`, and collects evidence. `mcai vision
+> inspect/analyze/compare/report` validates screenshots and reference images, locates
+> runtime evidence, calls a replaceable image-capable provider when configured, separates
+> observations from guesses, and writes structured reports. The default vector provider
+> is offline feature hashing, not a neural semantic model; the default LLM and vision
+> providers are `none`. The system does **not** generate Java or run an autonomous fix
+> loop. No runtime image is bundled, the Docker daemon is unavailable here, and no real
+> Minecraft launch, world generation, or real screenshot has been verified. The host
+> backend is not a sandbox and is disabled by default. No live image model has processed
+> a real screenshot. See [`development-plan.md`](development-plan.md).
 
 ## Requirements
 
@@ -35,10 +38,14 @@
   variable named in `[embeddings]`
 - A grounded LLM provider is optional; its key is read from an environment variable
   named in `[llm]`
-- Docker or Podman and a configured runtime image are required only for
-  `mcai runtime launch`; they are not needed for inspection, preparation, or reports
+- Docker or Podman and a configured runtime image are required only for the default
+  `container` runtime backend; they are not needed for inspection, preparation, host
+  runs, or reports
+- The opt-in `host` backend requires a JDK, an executable Gradle wrapper, and an X11
+  display; screenshot capture additionally requires `xdotool` on `PATH`
 - A vision-capable provider is optional; `mcai vision inspect` works with no key, while
-  `mcai vision analyze/compare` require a configured provider and environment key
+  `mcai vision analyze/compare` and `mcai runtime analyze` require a configured provider
+  and environment key
 
 Java and Gradle are **not** required for installation, tests, knowledge commands, or
 `mcai build inspect/setup/report`. They are required for `mcai build run` and `mcai
@@ -46,12 +53,15 @@ build clean`; the commands use the project Gradle wrapper when executable and ot
 fall back to `gradle` on `PATH`. The Phase 3 build commands are a guardrail, not a
 container sandbox.
 
-The Phase 4 runtime commands are container-only. They require a Docker or Podman
-executable that is allowlisted in `execution.allowed_executables`, a running daemon, and
-a configured runtime image (`runtime.image_client` and/or `runtime.image_server`). The
-image must provide the target JDK, the Gradle distribution/cache, and — for client
-launches — Xvfb and Mesa. No runtime image is bundled with this repository. Automatic
-YouTube fetching additionally needs the optional `youtube-transcript-api` package.
+The default `container` runtime backend requires a Docker or Podman executable that is
+allowlisted in `execution.allowed_executables`, a running daemon, and a configured
+runtime image (`runtime.image_client` and/or `runtime.image_server`). The image must
+provide the target JDK, the Gradle distribution/cache, and — for client launches — Xvfb
+and Mesa. No runtime image is bundled with this repository. The `host` backend instead
+runs on the local machine and requires a JDK, an executable project wrapper, an X11
+display for clients, and `xdotool` for screenshots. It is disabled by default and is not
+a sandbox. Automatic YouTube fetching additionally needs the optional
+`youtube-transcript-api` package.
 
 ## Install
 
@@ -184,7 +194,7 @@ Allowed tasks are `help`, `tasks`, `projects`, `properties`, `dependencies`,
 `compileTestKotlin`, `processResources`, `processTestResources`, `classes`,
 `testClasses`, `test`, `check`, `assemble`, `jar`, `build`, and `clean`. `runClient`
 and `runServer` remain rejected by `mcai build`; Minecraft launching uses the separate
-container-only `mcai runtime` path.
+`mcai runtime` path (container by default, optional approved host execution).
 
 Logs and reports are stored under `.mcai/build/runs/<UTC timestamp>/` as `stdout.log`,
 `stderr.log`, `report.json`, and `report.md`. They are gitignored with `.mcai/`.
@@ -199,15 +209,17 @@ are metadata/source samples.
 
 ## Runtime quick start
 
-Runtime launch is container-only and approval-gated. The source project is copied into a
-runtime directory outside the project; it is never mounted into the container. Configure
-Docker/Podman and a runtime image first:
+Runtime launch is approval-gated. The source project is copied into a runtime directory
+outside the project. The default `container` backend never mounts the source project into
+the container. Configure Docker/Podman and a runtime image first:
 
 ```toml
 [execution]
-allowed_executables = ["gradlew", "gradle", "docker"]
+allowed_executables = ["gradlew", "gradle", "docker", "xdotool"]
+env_allowlist = ["PATH", "HOME", "LANG", "JAVA_HOME", "GRADLE_USER_HOME", "DISPLAY"]
 
 [runtime]
+backend = "container"           # container | host
 container_engine = "auto"       # auto | docker | podman
 image_client = ""               # e.g. your pinned JDK + Xvfb/Mesa image
 image_server = ""               # e.g. your pinned JDK + Gradle-cache image
@@ -215,10 +227,17 @@ runtime_root = "data/runtime"   # must stay outside every source project
 memory_limit = "4g"
 cpu_limit = 2.0
 pids_limit = 256
-network = "none"                # Phase 4 permits only none
+network = "none"                # container backend permits only none
 launch_timeout_seconds = 900
 shutdown_grace_seconds = 30
 screenshots = true
+allow_host_execution = false    # must be true before host prepare/launch
+display = ""                    # e.g. ":0" or ":99" for host client capture
+capture_screenshots = false     # required before host F2 capture
+capture_start_delay_seconds = 15
+capture_timeout_seconds = 90
+capture_interval_seconds = 5
+max_screenshots = 3
 ```
 
 ```bash
@@ -231,7 +250,7 @@ mcai runtime inspect --project /path/to/project --json
 mcai runtime prepare --project /path/to/project --side server \
   --world testworld --seed 12345 --accept-eula
 
-# Launch is detached, requires --approve, and never runs Gradle/Minecraft on the host.
+# Launch is detached and requires --approve.
 mcai runtime launch --project /path/to/project --approve
 mcai runtime status --project /path/to/project
 mcai runtime stop --project /path/to/project
@@ -241,8 +260,8 @@ mcai runtime report --project /path/to/project
 mcai runtime report --project /path/to/project --json
 ```
 
-`mcai runtime launch` builds the container command itself: `--network none`,
-`--read-only`, memory/CPU/PID limits, a wall-clock `timeout`, dropped capabilities,
+The container backend builds the command itself: `--network none`, `--read-only`,
+memory/CPU/PID limits, a wall-clock `timeout`, dropped capabilities,
 `no-new-privileges`, and only the runtime directory mounted writable. The fixed
 in-container commands are `./gradlew --offline --no-daemon runServer` and
 `xvfb-run -a ./gradlew --offline --no-daemon runClient`. The image must contain the
@@ -253,8 +272,50 @@ Minecraft launch. `runtime report` marks `minecraft_started` only when logs cont
 startup markers, and marks a world generated only when a non-empty `level.dat` and
 world-generation log markers are present. Screenshots are collected as files;
 `mcai vision` can analyze them only when a vision provider is configured. No real
-container or Minecraft world has been verified in this
-environment because the Docker daemon is unavailable and no runtime image is bundled.
+container or Minecraft world has been verified in this environment because the Docker
+daemon is unavailable and no runtime image is bundled.
+
+### Host client and screenshot capture
+
+Use the host backend only for a trusted local project. It is not a sandbox. Enable it
+explicitly, provide an X11 display, allow the wrapper and `xdotool`, and approve the
+launch:
+
+```toml
+[execution]
+allowed_executables = ["gradlew", "xdotool"]
+env_allowlist = ["PATH", "HOME", "LANG", "JAVA_HOME", "DISPLAY"]
+
+[runtime]
+backend = "host"
+allow_host_execution = true
+display = ":0"                  # or a virtual display such as :99
+runtime_root = "data/runtime"
+capture_screenshots = true      # required for launch --capture and capture
+capture_start_delay_seconds = 15
+capture_timeout_seconds = 90
+capture_interval_seconds = 5
+max_screenshots = 3
+```
+
+```bash
+mcai runtime inspect --project /path/to/project --backend host
+mcai runtime prepare --project /path/to/project --side client --backend host
+mcai runtime launch --project /path/to/project --approve --capture
+mcai runtime status --project /path/to/project
+mcai runtime capture --project /path/to/project --count 1
+mcai runtime analyze --project /path/to/project
+mcai runtime stop --project /path/to/project
+```
+
+The host command is fixed: `./gradlew --offline --no-daemon runClient` (or `runServer`)
+inside the runtime snapshot. Capture sends F2 through `xdotool`, waits for a new image,
+validates its PNG/JPEG header, records SHA-256 and dimensions, and copies it under the
+runtime directory. It captures the current viewpoint only; it does not load a world,
+move the player, or prove that the mod changed terrain. `runtime analyze` requires a
+configured vision provider. This environment has no JDK, Gradle, X11, `xdotool`, or
+runnable mod project, so host launch and capture are tested only with controlled fake
+tools.
 
 ## Vision quick start
 
@@ -481,6 +542,14 @@ screenshots = true
 | `MCAI_RUNTIME_LAUNCH_TIMEOUT` | In-container Minecraft wall-clock timeout in seconds. |
 | `MCAI_RUNTIME_SHUTDOWN_GRACE` | Graceful container stop timeout in seconds. |
 | `MCAI_RUNTIME_SCREENSHOTS` | `true`/`false`; collect screenshot files in runtime reports. |
+| `MCAI_RUNTIME_BACKEND` | `container` (default) or `host`. |
+| `MCAI_RUNTIME_ALLOW_HOST` | `true`/`false`; required before host prepare/launch. |
+| `MCAI_RUNTIME_DISPLAY` | X11 display for host client launch/capture, for example `:0`. |
+| `MCAI_RUNTIME_CAPTURE` | `true`/`false`; required before F2 capture (`launch --capture` or `capture`). |
+| `MCAI_RUNTIME_CAPTURE_START_DELAY` | Seconds to wait before capture. |
+| `MCAI_RUNTIME_CAPTURE_TIMEOUT` | Maximum seconds to wait for a screenshot. |
+| `MCAI_RUNTIME_CAPTURE_INTERVAL` | Poll interval while waiting for a screenshot. |
+| `MCAI_RUNTIME_MAX_SCREENSHOTS` | Maximum screenshots per capture request. |
 
 ### Secrets
 
@@ -664,12 +733,14 @@ The connector never invents a transcript.
 | `mcai build run --project DIR [--task TASK ...] [--timeout S] [--offline] [--stacktrace] [--approve] [--json]` | Run allowlisted Gradle tasks through the safe runner; `clean` requires `--approve`. |
 | `mcai build clean --project DIR --approve [--timeout S] [--offline] [--stacktrace] [--json]` | Run the allowlisted `clean` task with explicit approval. |
 | `mcai build report --project DIR [--run ID] [--research] [--db PATH] [--json]` | Show the latest retained build report; optionally attach cited documentation. |
-| `mcai runtime inspect --project DIR [--json]` | Detect Java installations, client/server launch configs, container engine, images, and missing runtime dependencies. |
-| `mcai runtime prepare --project DIR [--side client\|server] [--world NAME] [--seed SEED] [--accept-eula] [--json]` | Snapshot the project into a separate runtime root and write world/EULA metadata only in the snapshot. |
-| `mcai runtime launch --project DIR [--run ID] --approve [--timeout S] [--json]` | Launch the prepared run in a detached, network-isolated, resource-limited container. |
-| `mcai runtime status --project DIR [--run ID] [--json]` | Query the container state; does not claim Minecraft startup. |
-| `mcai runtime stop --project DIR [--run ID] [--timeout S] [--json]` | Gracefully stop the container. |
-| `mcai runtime report --project DIR [--run ID] [--json]` | Collect logs, crash reports, loaded-mod evidence, conservative world state, and screenshots. |
+| `mcai runtime inspect --project DIR [--backend container\|host] [--json]` | Detect Java installations, client/server launch configs, container engine, images, host permission/display readiness, and missing runtime dependencies. |
+| `mcai runtime prepare --project DIR [--side client\|server] [--backend container\|host] [--world NAME] [--seed SEED] [--accept-eula] [--mod-jar PATH ...] [--json]` | Snapshot the project into a separate runtime root, write world/EULA metadata only in the snapshot, and optionally copy mod JARs. |
+| `mcai runtime launch --project DIR [--run ID] --approve [--timeout S] [--capture] [--json]` | Launch the prepared run in a detached container or an approved host process; optionally capture after a delay. |
+| `mcai runtime status --project DIR [--run ID] [--json]` | Query container state or the recorded host PID; does not claim Minecraft startup. |
+| `mcai runtime stop --project DIR [--run ID] [--timeout S] [--json]` | Gracefully stop the container or host process group. |
+| `mcai runtime capture --project DIR [--run ID] [--count N] [--timeout S] [--interval S] [--json]` | Send F2 through `xdotool`, validate new screenshots, and retain them under the runtime root. |
+| `mcai runtime analyze --project DIR [--run ID] [--prompt TEXT] [--output PATH] [--json]` | Pass validated runtime screenshots to the configured vision provider. |
+| `mcai runtime report --project DIR [--run ID] [--json]` | Collect logs, crash reports, loaded-mod evidence, conservative world state, screenshots, capture status, and vision report path. |
 | `mcai vision inspect (--image PATH ... \| --runtime-dir DIR \| --project DIR [--run ID]) [--json]` | Validate screenshots/reference images and show provider readiness without calling a model. |
 | `mcai vision analyze (--image PATH ... \| --runtime-dir DIR \| --project DIR [--run ID]) [--prompt TEXT] [--output PATH] [--json]` | Analyze validated images with a configured vision provider and write a structured report. |
 | `mcai vision compare --reference PATH --generated PATH [--prompt TEXT] [--output PATH] [--json]` | Compare reference and generated-world images; similarity is a model estimate, not a pixel metric. |
@@ -678,7 +749,8 @@ The connector never invents a transcript.
 Exit codes:
 
 - `0` — command succeeded (for `build`, Gradle exited 0 and printed `BUILD SUCCESSFUL`;
-  for `runtime`, the container request or lifecycle operation completed).
+  for `runtime`, the container/host request, capture, analysis, or lifecycle operation
+  completed).
 - `1` — `mcai build` completed but was not confirmed successful, or a retained report
   describes a failed build.
 - `2` — configuration, policy, project, approval, or runtime preparation/launch error.
@@ -697,7 +769,7 @@ src/mcai/
 ├── llm/              # Provider interface, OpenAI-compatible client, grounded generation
 ├── project/          # Gradle detection, Java parser/index, safe edits, code CLI
 ├── build/            # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
-├── runtime/          # Java/launch inspection, container isolation, evidence, runtime CLI
+├── runtime/          # Java/launch inspection, container/host execution, screenshots, evidence, CLI
 └── vision/           # Image validation, provider interface, scene reports, vision CLI
 knowledge/            # Seed manifest and transcript excerpts
 data/                 # Local knowledge DB/cache (gitignored)
@@ -716,9 +788,10 @@ python -m compileall -q src  # syntax check
 The test suite uses real subprocesses rather than mocks for the execution layer. The
 knowledge tests use a local HTTP server and an injected GitHub transport, so they do
 not require internet access or a GitHub token. Runtime tests use controlled fake
-Docker/Podman executables to exercise the real safe-runner and service code paths; no
-real Minecraft container is launched. Vision tests use synthetic PNG/JPEG fixtures and
-mocked providers; no live image model or real Minecraft screenshot is processed.
+Docker/Podman executables and controlled fake Gradle wrappers/`xdotool` scripts to
+exercise the real safe-runner, service, host-process, and screenshot code paths; no real
+Minecraft container or client is launched. Vision tests use synthetic PNG/JPEG fixtures
+and mocked providers; no live image model or real Minecraft screenshot is processed.
 
 ## Troubleshooting
 

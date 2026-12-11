@@ -3,7 +3,8 @@
 > **Status: partially implemented.** The Phase 0 control-plane foundation, the
 > Phase 1b/1c/1d knowledge and research foundation, the Phase 2 code-intelligence
 > foundation, the Phase 3 safe-build foundation, the Phase 4 container-only runtime
-> foundation, and the Phase 5 vision-analysis foundation are implemented in `src/mcai/`:
+> foundation, the Phase 5 vision-analysis foundation, and the Phase 6 host-execution and
+> screenshot-capture foundation are implemented in `src/mcai/`:
 > real source connectors, SQLite FTS5 +
 > hybrid vector retrieval, replaceable embedding providers, query-aware ranking, cited
 > answers, provenance, version filters, grounded LLM answer generation, Gradle/Java
@@ -13,20 +14,25 @@
 > inspection, project snapshots outside the source tree, network-isolated container
 > command construction, lifecycle management, conservative evidence reports, image
 > validation, a replaceable image-capable provider, scene/reference reports, and runtime
-> screenshot provenance. The
-> default vector provider is offline lexical feature hashing, not a neural semantic
+> screenshot provenance. Phase 6 adds an approval-gated host backend for a real local
+> Forge/NeoForge project, process identity checks, X11 screenshot capture through
+> `xdotool` plus Minecraft's F2 key, validated screenshot retention, and a handoff from
+> captured files to the Phase 5 vision service.
+>
+> The default vector provider is offline lexical feature hashing, not a neural semantic
 > model. The default LLM provider is `none`, so `mcai ask` returns the deterministic
 > extractive answer unless an OpenAI-compatible provider and environment key are
 > configured. The Java parser is navigation-grade, not tree-sitter or a compiler front
 > end. The build layer is a host-runner foundation, not a sandbox; JDK/Gradle are absent
-> from this environment, so no real mod has been compiled here. The runtime layer is
-> container-only, but the Docker daemon is unavailable, no runtime image is bundled, and
-> no Minecraft client/server or world has been launched here; runtime tests use
-> controlled fake container engines. Vision tests use mocked providers; no live image
-> model has processed a real Minecraft screenshot. The remaining components below —
-> tree-sitter/API catalog, coder agent, containerized builds and the automated fix loop,
-> real Minecraft execution, screenshot capture, deterministic terrain metrics, memory,
-> and interfaces — remain planned. See
+> from this environment, so no real mod has been compiled here. The container runtime
+> remains the default, but the Docker daemon is unavailable, no runtime image is
+> bundled, and no Minecraft client/server or world has been launched here. Phase 6 host
+> execution is tested with controlled fake wrappers and `xdotool`; no real modded
+> Minecraft client, world, or screenshot has been produced in this environment. Vision
+> tests use mocked providers; no live image model has processed a real Minecraft
+> screenshot. The remaining components below — tree-sitter/API catalog, coder agent,
+> containerized builds and the automated fix loop, live client automation, deterministic
+> terrain metrics, memory, and interfaces — remain planned. See
 > [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
@@ -261,55 +267,66 @@ clean` requires `--approve`.
 
 | Module | Responsibility |
 |---|---|
-| `mcai.runtime.models` | Java installation, launch config, container engine, runtime environment/run/status, evidence, world state, and report records. |
-| `mcai.runtime.environment` | Host Java discovery, Forge 1.20.1 / NeoForge 1.21.1 launch-config checks, container engine detection, image presence, and missing runtime dependency reporting. |
+| `mcai.runtime.models` | Java installation, launch config, container engine, runtime environment/run/status, screenshot records, evidence, world state, and report records. |
+| `mcai.runtime.environment` | Host Java discovery, Forge 1.20.1 / NeoForge 1.21.1 launch-config checks, container engine detection, image presence, host permission/display checks, and missing runtime dependency reporting. |
 | `mcai.runtime.isolation` | Runtime-root separation, fixed in-container commands, detached container command construction, network/read-only/resource/wall-clock limits, status/stop commands, and run-id validation. |
-| `mcai.runtime.service` | Project snapshot preparation, EULA/world metadata, approval-gated launch, container status/stop, retained `run.json`, and report orchestration. |
+| `mcai.runtime.host` | Fixed host launch command, detached process start, `/proc` PID identity validation, liveness, and process-group stop. |
+| `mcai.runtime.screenshots` | X11/`xdotool` readiness, F2 capture, new-file waiting, header validation, SHA-256, and runtime retention. |
+| `mcai.runtime.service` | Project snapshot preparation, EULA/world metadata, backend selection, approval-gated launch, status/stop, screenshot capture, vision handoff, retained `run.json`, and report orchestration. |
 | `mcai.runtime.evidence` | Bounded log/crash/screenshot collection, conservative Minecraft-start detection, loaded-mod parsing, and verified/unverified world-state detection. |
-| `mcai.runtime.cli` | `mcai runtime inspect/prepare/launch/status/stop/report`. |
+| `mcai.runtime.cli` | `mcai runtime inspect/prepare/launch/status/stop/capture/analyze/report`. |
 
 ```mermaid
 flowchart LR
     P[Selected --project root] --> I[Inspect Java + launch configs + engine + image]
     I -->|prepare| S[Snapshot project into separate runtime root]
     S --> W[Server properties + optional EULA in snapshot]
-    W --> L[Container-only detached launch]
+    W --> B{Backend}
+    B -->|container default| L[Detached container launch]
+    B -->|host, allow + --approve| H[Fixed host Gradle launch]
     L --> C[Docker/Podman container]
+    H --> X[X11 Minecraft client]
     C --> E[Logs, crash reports, world data, screenshots]
+    X --> E
     E --> R[Conservative runtime report]
     L -->|--approve| A[Approval gate]
+    H -->|--approve| A
 ```
 
 `mcai runtime prepare` copies the project into `runtime_root/runs/<id>/project`,
 excluding VCS metadata, build outputs, and existing runtime data. The source project is
 not modified. Server preparation writes `run/server.properties` and, only with
 `--accept-eula`, `run/eula.txt` in the snapshot. Client preparation creates a screenshot
-directory but does not automate client world loading.
+directory; Phase 6 can capture the current viewpoint, but it does not automate world
+loading, movement, or teleportation.
 
-`mcai runtime launch` requires `--approve` and refuses if the project wrapper, runtime
-image, container engine, or supported target checks fail. It starts a detached container
-with `--network none`, `--read-only`, `--memory`, `--memory-swap`, `--cpus`,
-`--pids-limit`, `--cap-drop ALL`, `no-new-privileges`, a writable runtime-only volume,
-a non-root user where supported, and an in-container GNU `timeout` wall-clock limit.
-The source project is not mounted. The fixed in-container command is
-`./gradlew --offline --no-daemon runServer` or
+`mcai runtime launch` requires `--approve` and refuses if the selected backend's checks
+fail. The default container backend starts a detached container with `--network none`,
+`--read-only`, `--memory`, `--memory-swap`, `--cpus`, `--pids-limit`, `--cap-drop ALL`,
+`no-new-privileges`, a writable runtime-only volume, a non-root user where supported, and
+an in-container GNU `timeout` wall-clock limit. The source project is not mounted. The
+fixed in-container command is `./gradlew --offline --no-daemon runServer` or
 `xvfb-run -a ./gradlew --offline --no-daemon runClient`; no model-generated command is
-accepted.
+accepted. The host backend uses a fixed `./gradlew --offline --no-daemon runClient` or
+`runServer` in the snapshot and is allowed only with `runtime.allow_host_execution` and
+explicit approval.
 
-`mcai runtime status` inspects the container through the allowlisted engine.
-`mcai runtime stop` sends a graceful `docker stop --time <grace>` request.
+`mcai runtime status` inspects the container through the allowlisted engine, or checks
+the recorded host PID and `/proc` start time. `mcai runtime stop` sends a graceful
+`docker stop --time <grace>` request, or a process-group `SIGTERM` followed by `SIGKILL`
+after the grace period for a host run.
 `mcai runtime report` never claims Minecraft started merely because a container started:
 `minecraft_started` requires log markers, and `world.generated` requires both a
 non-empty `level.dat` and world-generation log markers. `world.loaded` additionally
-requires a world-ready log marker. Screenshots are collected as files only. The Phase 5
-vision layer can locate these files and analyze them with a configured provider; capture
-automation and live-model validation remain planned.
+requires a world-ready log marker. Screenshots are collected as files. The Phase 5
+vision layer can locate these files and analyze them with a configured provider.
 
-The runtime layer is a container-only architecture, not proof that a real container
-works here. Docker daemon access is unavailable in this environment, no runtime image is
+The container runtime is the default architecture, not proof that a real container works
+here. Docker daemon access is unavailable in this environment, no runtime image is
 bundled, and the tests use controlled fake container engines. Real image construction,
 Xvfb/Mesa client automation, GameTest integration, and fixed-seed reproducibility remain
-planned.
+planned. The Phase 6 host backend is a separate, explicit escape hatch for a trusted
+local project; it is not a sandbox and is not a replacement for container isolation.
 
 #### 4.1.6 Implemented vision-analysis foundation (Phase 5)
 
@@ -355,8 +372,61 @@ as a model estimate with `measured = false`. Exact-byte equality is recorded sep
 as a file check. No pixel-perfect or objective similarity claim is made.
 
 The vision layer is provider-backed but unvalidated against a live image model. All
-tests use mocked providers and synthetic images. It does not capture screenshots, decode
-pixels, compute terrain metrics, or prove that a model's description is correct.
+tests use mocked providers and synthetic images. It does not decode pixels, compute
+terrain metrics, or prove that a model's description is correct. Screenshot capture is
+handled by the Phase 6 runtime layer.
+
+#### 4.1.7 Implemented host execution and screenshot capture (Phase 6)
+
+| Module | Responsibility |
+|---|---|
+| `mcai.runtime.host` | Builds a fixed host launch command, validates the recorded PID against `/proc`, starts a detached process without a shell, and stops its process group. |
+| `mcai.runtime.screenshots` | Checks X11/`xdotool` readiness, sends Minecraft's F2 screenshot key, waits for new image files, validates PNG/JPEG headers, and retains copies under the runtime root. |
+| `mcai.runtime.service` | Selects `container` or `host`, enforces `allow_host_execution` plus `--approve`, copies optional mod JARs into the snapshot, records PIDs/screenshots/capture status, and passes captured images to Phase 5. |
+| `mcai.runtime.cli` | Adds `capture` and `analyze` commands plus host-aware inspect/prepare/launch/status/stop/report output. |
+| `mcai.config` | Adds `RuntimeSettings` validation and `MCAI_RUNTIME_*` overrides for backend, host permission, display, capture timing, and screenshot limits. |
+
+```mermaid
+flowchart LR
+    P[Trusted local Forge/NeoForge project] --> C{Backend?}
+    C -->|container default| D[Isolated container command]
+    C -->|host + allow + --approve| H[Fixed ./gradlew runClient/runServer]
+    H --> X[X11 display + Minecraft client]
+    X --> F[F2 screenshot]
+    F --> V[PNG/JPEG validation + SHA-256]
+    V --> R[Runtime screenshot record]
+    R --> A[Phase 5 vision analyze]
+```
+
+Host preparation is refused unless `runtime.backend = "host"`,
+`runtime.allow_host_execution = true`, and the caller passes explicit approval. The host
+command is constructed by the tool, not by a model:
+`./gradlew --offline --no-daemon runClient` or `runServer`. A client launch additionally
+requires a non-empty `runtime.display`; screenshot capture requires an X11 display and
+`xdotool` on `PATH`; F2 capture also requires `runtime.capture_screenshots = true`. Host
+execution runs a real Gradle wrapper and Minecraft process with the operator's
+permissions, so it is only for a trusted, locally reviewed project.
+
+The process identity check records the PID and its `/proc/<pid>/stat` start time, then
+requires both to match before status or stop signals the process. The start time survives
+the Gradle wrapper's `exec` into a JVM and rejects a reused PID. Older run records without
+a start time fall back to the snapshot wrapper path, working directory, and expected
+`runClient`/`runServer` task. The process is started in a new session so stop can signal
+its process group, and completed children are reaped. It is not a sandbox and does not
+add network, filesystem, or resource isolation.
+
+`mcai runtime capture` sends F2, waits for a new PNG/JPEG in the Minecraft screenshot
+directory, validates the image with the Phase 5 header-only loader, and copies it into
+the runtime evidence directory. `mcai runtime analyze` passes those validated files to
+the configured vision provider. `mcai runtime launch --capture` performs capture after a
+configurable delay and records `capture_status` as `not_requested`, `pending`,
+`captured`, or `failed`.
+
+Phase 6 is tested with controlled fake Gradle wrappers and fake `xdotool` scripts that
+write real PNG bytes. It has not launched a real modded Minecraft client in this
+environment: Java/JDK, Gradle, Xvfb/X11, `xdotool`, a runtime image, and a runnable mod
+project are all absent. A real end-to-end test requires those dependencies and a trusted
+Forge/NeoForge project with a working Gradle wrapper.
 
 ### 4.2 Agent roles
 
@@ -435,24 +505,28 @@ outputs, duration, and cost.
 #### Minecraft runtime
 
 - **Implemented foundation:** Java/launch/container inspection, separate project
-  snapshots, container-only launch command construction, approval-gated detached launch,
-  status/stop lifecycle, and conservative evidence reports. The fixed commands are
-  `runServer` and `runClient`; the server path writes `server.properties` into the
-  snapshot. `--network none`, read-only root, resource/PID limits, dropped capabilities,
-  and an in-container wall-clock timeout are enforced in the constructed command.
+  snapshots, container launch command construction, an approval-gated host backend,
+  status/stop lifecycle, X11 screenshot capture, and conservative evidence reports. The
+  fixed commands are `runServer` and `runClient`; the server path writes
+  `server.properties` into the snapshot. `--network none`, read-only root, resource/PID
+  limits, dropped capabilities, and an in-container wall-clock timeout are enforced in
+  the constructed container command.
 - **Server-side world generation:** a dedicated server is the fastest, most
   deterministic way to exercise terrain generation for a fixed seed. Used for biome
   maps, heightmaps, and structural checks. The current report verifies a world only when
   `level.dat` and world-generation log markers are present.
-- **Headless client:** the client command uses `xvfb-run`; the runtime image must supply
-  Xvfb, Mesa/llvmpipe, and a pre-populated Gradle cache because network access is
-  disabled. Scripted viewpoints and screenshot automation remain planned.
+- **Host client:** `runtime.backend = "host"` with `allow_host_execution = true` runs a
+  fixed `./gradlew runClient` on an explicit X11 display, then sends F2 through
+  `xdotool` and validates the resulting screenshot. This is a trusted-local-project
+  escape hatch, not a sandbox. Headless `xvfb-run` client execution remains planned.
 - **Test harness:** automated world creation, fixed seeds, scripted teleport/fly,
   controlled time/weather, and the `GameTest` framework for deterministic assertions
-  remain planned. Client world loading is explicitly manual in this phase.
-- **Evidence:** logs, crash reports, world data, and screenshots are captured as
-  artifacts for each run. Loaded-mod and startup claims come only from log markers;
-  screenshots are not analyzed yet.
+  remain planned. Client world loading is still manual; Phase 6 only captures the
+  current viewpoint.
+- **Evidence:** logs, crash reports, world data, and validated screenshots are captured
+  as artifacts for each run. Loaded-mod and startup claims come only from log markers.
+  Screenshots can be passed to the Phase 5 model-backed analysis; deterministic pixel or
+  terrain metrics remain planned.
 
 #### Vision analysis
 
@@ -627,10 +701,14 @@ retrieved text as data and never executes it. Phase 3 adds build-specific guardr
 explicit task allowlists, project-confined execution, wrapper preference, approval for
 `clean`, redacted build logs/reports, and conservative success confirmation. It does
 not add container isolation; that remains required for real untrusted builds. Phase 4
-adds a container-only runtime command path with network isolation, read-only root,
+adds a container runtime command path with network isolation, read-only root,
 resource/PID limits, a wall-clock timeout, dropped capabilities, and a runtime-only
-writable volume. The runtime image, real Docker/Podman execution, egress provisioning,
-and screenshot automation remain unverified or planned.
+writable volume. Phase 6 adds an explicit host backend that is disabled by default,
+requires both `runtime.allow_host_execution` and `--approve`, uses a tool-constructed
+Gradle command, verifies the recorded PID before status/stop, and records screenshot
+provenance. Host execution is not a sandbox and must not be used for untrusted projects.
+The runtime image, real Docker/Podman execution, egress provisioning, and real Minecraft
+client automation remain unverified or planned.
 
 ## 8. Observability
 

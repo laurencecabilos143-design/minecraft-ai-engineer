@@ -61,6 +61,7 @@ DEFAULT_ENV_ALLOWLIST: tuple[str, ...] = (
     "TMPDIR",
     "JAVA_HOME",
     "GRADLE_USER_HOME",
+    "DISPLAY",
 )
 
 DEFAULT_ALLOWED_DOMAINS: tuple[str, ...] = (
@@ -534,8 +535,9 @@ class VisionSettings:
 
 @dataclass(frozen=True)
 class RuntimeSettings:
-    """Settings for isolated Minecraft runtime containers."""
+    """Settings for isolated Minecraft runtime execution."""
 
+    backend: str = "container"
     container_engine: str = "auto"
     image_client: str = ""
     image_server: str = ""
@@ -547,8 +549,19 @@ class RuntimeSettings:
     launch_timeout_seconds: float = 900.0
     shutdown_grace_seconds: int = 30
     screenshots: bool = True
+    allow_host_execution: bool = False
+    display: str = ""
+    capture_screenshots: bool = False
+    capture_start_delay_seconds: float = 15.0
+    capture_timeout_seconds: float = 90.0
+    capture_interval_seconds: float = 5.0
+    max_screenshots: int = 3
 
     def __post_init__(self) -> None:
+        backend = str(self.backend).strip().lower()
+        if backend not in {"container", "host"}:
+            raise ConfigError("runtime.backend must be container or host")
+        object.__setattr__(self, "backend", backend)
         engine = str(self.container_engine).strip().lower()
         if engine not in {"auto", "docker", "podman"}:
             raise ConfigError("runtime.container_engine must be auto, docker, or podman")
@@ -594,9 +607,32 @@ class RuntimeSettings:
         )
         if not isinstance(self.screenshots, bool):
             raise ConfigError("runtime.screenshots must be a boolean")
+        for field_name in ("allow_host_execution", "capture_screenshots"):
+            if not isinstance(getattr(self, field_name), bool):
+                raise ConfigError(f"runtime.{field_name} must be a boolean")
+        display = str(self.display or "").strip()
+        if "\x00" in display or (display and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", display)):
+            raise ConfigError("runtime.display must be a safe X11 DISPLAY value")
+        object.__setattr__(self, "display", display)
+        for field_name in (
+            "capture_start_delay_seconds",
+            "capture_timeout_seconds",
+            "capture_interval_seconds",
+        ):
+            object.__setattr__(
+                self,
+                field_name,
+                _positive_number(getattr(self, field_name), f"runtime.{field_name}"),
+            )
+        object.__setattr__(
+            self,
+            "max_screenshots",
+            _positive_int(self.max_screenshots, "runtime.max_screenshots"),
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "backend": self.backend,
             "container_engine": self.container_engine,
             "image_client": self.image_client,
             "image_server": self.image_server,
@@ -608,6 +644,13 @@ class RuntimeSettings:
             "launch_timeout_seconds": float(self.launch_timeout_seconds),
             "shutdown_grace_seconds": self.shutdown_grace_seconds,
             "screenshots": self.screenshots,
+            "allow_host_execution": self.allow_host_execution,
+            "display": self.display,
+            "capture_screenshots": self.capture_screenshots,
+            "capture_start_delay_seconds": float(self.capture_start_delay_seconds),
+            "capture_timeout_seconds": float(self.capture_timeout_seconds),
+            "capture_interval_seconds": float(self.capture_interval_seconds),
+            "max_screenshots": self.max_screenshots,
         }
 
 

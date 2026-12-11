@@ -83,6 +83,7 @@ _VISION_KEYS = frozenset(
 )
 _RUNTIME_KEYS = frozenset(
     {
+        "backend",
         "container_engine",
         "image_client",
         "image_server",
@@ -94,6 +95,13 @@ _RUNTIME_KEYS = frozenset(
         "launch_timeout_seconds",
         "shutdown_grace_seconds",
         "screenshots",
+        "allow_host_execution",
+        "display",
+        "capture_screenshots",
+        "capture_start_delay_seconds",
+        "capture_timeout_seconds",
+        "capture_interval_seconds",
+        "max_screenshots",
     }
 )
 _KNOWLEDGE_KEYS = frozenset(
@@ -368,6 +376,10 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
             "MCAI_VISION_REPORT_ROOT", env["MCAI_VISION_REPORT_ROOT"]
         )
 
+    if "MCAI_RUNTIME_BACKEND" in env:
+        runtime["backend"] = _require_non_empty(
+            "MCAI_RUNTIME_BACKEND", env["MCAI_RUNTIME_BACKEND"]
+        )
     if "MCAI_RUNTIME_ENGINE" in env:
         runtime["container_engine"] = _require_non_empty(
             "MCAI_RUNTIME_ENGINE", env["MCAI_RUNTIME_ENGINE"]
@@ -407,6 +419,33 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     if "MCAI_RUNTIME_SCREENSHOTS" in env:
         runtime["screenshots"] = _parse_bool(
             "MCAI_RUNTIME_SCREENSHOTS", env["MCAI_RUNTIME_SCREENSHOTS"]
+        )
+    if "MCAI_RUNTIME_ALLOW_HOST" in env:
+        runtime["allow_host_execution"] = _parse_bool(
+            "MCAI_RUNTIME_ALLOW_HOST", env["MCAI_RUNTIME_ALLOW_HOST"]
+        )
+    if "MCAI_RUNTIME_DISPLAY" in env:
+        runtime["display"] = env["MCAI_RUNTIME_DISPLAY"]
+    if "MCAI_RUNTIME_CAPTURE" in env:
+        runtime["capture_screenshots"] = _parse_bool(
+            "MCAI_RUNTIME_CAPTURE", env["MCAI_RUNTIME_CAPTURE"]
+        )
+    if "MCAI_RUNTIME_CAPTURE_START_DELAY" in env:
+        runtime["capture_start_delay_seconds"] = _parse_float(
+            "MCAI_RUNTIME_CAPTURE_START_DELAY",
+            env["MCAI_RUNTIME_CAPTURE_START_DELAY"],
+        )
+    if "MCAI_RUNTIME_CAPTURE_TIMEOUT" in env:
+        runtime["capture_timeout_seconds"] = _parse_float(
+            "MCAI_RUNTIME_CAPTURE_TIMEOUT", env["MCAI_RUNTIME_CAPTURE_TIMEOUT"]
+        )
+    if "MCAI_RUNTIME_CAPTURE_INTERVAL" in env:
+        runtime["capture_interval_seconds"] = _parse_float(
+            "MCAI_RUNTIME_CAPTURE_INTERVAL", env["MCAI_RUNTIME_CAPTURE_INTERVAL"]
+        )
+    if "MCAI_RUNTIME_MAX_SCREENSHOTS" in env:
+        runtime["max_screenshots"] = _parse_int(
+            "MCAI_RUNTIME_MAX_SCREENSHOTS", env["MCAI_RUNTIME_MAX_SCREENSHOTS"]
         )
 
     result["execution"] = execution
@@ -638,6 +677,7 @@ def _build_settings(data: dict[str, Any]) -> Settings:
     )
 
     runtime = RuntimeSettings(
+        backend=_as_str(runtime_raw.get("backend", "container"), "runtime.backend"),
         container_engine=_as_str(
             runtime_raw.get("container_engine", "auto"), "runtime.container_engine"
         ),
@@ -666,6 +706,30 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         ),
         screenshots=_as_bool(
             runtime_raw.get("screenshots", True), "runtime.screenshots"
+        ),
+        allow_host_execution=_as_bool(
+            runtime_raw.get("allow_host_execution", False),
+            "runtime.allow_host_execution",
+        ),
+        display=_as_str(runtime_raw.get("display", ""), "runtime.display"),
+        capture_screenshots=_as_bool(
+            runtime_raw.get("capture_screenshots", False),
+            "runtime.capture_screenshots",
+        ),
+        capture_start_delay_seconds=_as_float(
+            runtime_raw.get("capture_start_delay_seconds", 15.0),
+            "runtime.capture_start_delay_seconds",
+        ),
+        capture_timeout_seconds=_as_float(
+            runtime_raw.get("capture_timeout_seconds", 90.0),
+            "runtime.capture_timeout_seconds",
+        ),
+        capture_interval_seconds=_as_float(
+            runtime_raw.get("capture_interval_seconds", 5.0),
+            "runtime.capture_interval_seconds",
+        ),
+        max_screenshots=_as_int(
+            runtime_raw.get("max_screenshots", 3), "runtime.max_screenshots"
         ),
     )
 

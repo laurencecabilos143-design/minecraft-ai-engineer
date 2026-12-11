@@ -199,6 +199,9 @@ def detect_launch_configs(
     build_environment: object,
     *,
     supported_target: bool,
+    backend: str = "container",
+    host_execution_allowed: bool = False,
+    display: str = "",
 ) -> tuple[LaunchConfig, ...]:
     wrapper = getattr(getattr(build_environment, "gradle", None), "wrapper_path", None)
     executable = bool(
@@ -214,14 +217,26 @@ def detect_launch_configs(
         reason = "The project Gradle wrapper is not executable."
     elif java_compatible is False:
         reason = "The selected Java version is too old for this target."
+    elif backend == "host" and not host_execution_allowed:
+        reason = "Host execution is disabled by runtime.allow_host_execution."
     else:
-        reason = "Prepared for container-only launch."
+        reason = (
+            "Prepared for host launch; requires an explicit --approve."
+            if backend == "host"
+            else "Prepared for container-only launch."
+        )
+
+    server_ok = base_ok and (backend == "container" or host_execution_allowed)
+    client_ok = server_ok and (backend == "container" or bool(display))
+    client_reason = reason
+    if backend == "host" and server_ok and not display:
+        client_reason = "Host client capture requires runtime.display."
 
     return (
         LaunchConfig(
             side="server",
             task="runServer",
-            available=base_ok,
+            available=server_ok,
             reason=reason,
             requires_display=False,
             world_support="server.properties and first-run world generation",
@@ -229,10 +244,14 @@ def detect_launch_configs(
         LaunchConfig(
             side="client",
             task="runClient",
-            available=base_ok,
-            reason=reason,
+            available=client_ok,
+            reason=client_reason,
             requires_display=True,
-            world_support="manual client world loading; not automated",
+            world_support=(
+                "manual client world loading; screenshot capture uses the current viewpoint"
+                if backend == "host"
+                else "manual client world loading; not automated"
+            ),
         ),
     )
 
@@ -241,12 +260,16 @@ def detect_runtime_environment(
     project: ProjectInfo,
     runtime: RuntimeSettings,
     *,
+    backend: str | None = None,
     env: Mapping[str, str] | None = None,
     which: Callable[[str], str | None] | None = None,
 ) -> RuntimeEnvironment:
     """Inspect host and project capabilities without launching Minecraft."""
     env = os.environ if env is None else env
     which = which or _which_factory(env)
+    selected_backend = str(backend or runtime.backend).strip().lower()
+    if selected_backend not in {"container", "host"}:
+        raise ValueError(f"unsupported runtime backend: {selected_backend}")
     build_environment = detect_build_environment(project, env=env, which=which)
     installations = detect_java_installations(env=env, which=which)
     required = required_java_for(project.minecraft_version)
@@ -254,7 +277,12 @@ def detect_runtime_environment(
     engine = detect_container_engine(runtime.container_engine, env=env, which=which)
     supported = _supported_target(project)
     launch_configs = detect_launch_configs(
-        project, build_environment, supported_target=supported
+        project,
+        build_environment,
+        supported_target=supported,
+        backend=selected_backend,
+        host_execution_allowed=runtime.allow_host_execution,
+        display=runtime.display,
     )
 
     loader = project.loader.value if isinstance(project.loader, Loader) else str(project.loader)
@@ -264,32 +292,56 @@ def detect_runtime_environment(
     warnings: list[str] = list(build_environment.warnings)
     errors: list[str] = list(build_environment.errors)
 
-    if not installations:
-        warnings.append(
-            "No host Java runtime was found; the runtime container image must "
-            "provide the required JDK."
-        )
-        missing.append("Java runtime/JDK on the host or in the runtime image")
     if not wrapper_path:
         missing.append("Executable project Gradle wrapper (`gradlew`)")
     elif not wrapper_executable:
         missing.append("Executable project Gradle wrapper (`gradlew`)")
-    if not engine.available:
-        missing.append("Container engine (docker or podman)")
-        errors.append(engine.reason)
-    if not runtime.image_client:
-        missing.append("Client runtime container image (`runtime.image_client`)")
-    if not runtime.image_server:
-        missing.append("Server runtime container image (`runtime.image_server`)")
+
+    if selected_backend == "host":
+        if not runtime.allow_host_execution:
+            errors.append(
+                "Host execution is disabled; set runtime.allow_host_execution = true "
+                "and use an explicit --approve."
+            )
+        if not installations:
+            missing.append("Host Java runtime/JDK")
+            errors.append("Host execution requires a Java runtime/JDK on PATH.")
+        elif selected is not None and not selected.is_jdk:
+            missing.append("Host JDK (`javac` not found)")
+            errors.append("Host execution requires a JDK with javac.")
+        if not runtime.display:
+            warnings.append(
+                "runtime.display is empty; host client launches and screenshot capture "
+                "will be unavailable until an X11 display is configured."
+            )
+        warnings.append(
+            "Host execution is not a container sandbox. It is intended only for a "
+            "trusted, locally reviewed mod project and requires explicit approval."
+        )
+    else:
+        if not installations:
+            warnings.append(
+                "No host Java runtime was found; the runtime container image must "
+                "provide the required JDK."
+            )
+            missing.append("Java runtime/JDK on the host or in the runtime image")
+        if not engine.available:
+            missing.append("Container engine (docker or podman)")
+            errors.append(engine.reason)
+        if not runtime.image_client:
+            missing.append("Client runtime container image (`runtime.image_client`)")
+        if not runtime.image_server:
+            missing.append("Server runtime container image (`runtime.image_server`)")
+        if engine.available:
+            warnings.append(
+                "Container engine presence does not prove its daemon is running; "
+                "`mcai runtime launch` verifies the engine response."
+            )
+
     if not supported:
         errors.append(
             f"Unsupported runtime target {loader} {project.minecraft_version}; "
             "supported targets are Forge 1.20.1 and NeoForge 1.21.1."
-        )
-    if engine.available:
-        warnings.append(
-            "Container engine presence does not prove its daemon is running; "
-            "`mcai runtime launch` verifies the engine response."
         )
 
     return RuntimeEnvironment(
@@ -313,6 +365,9 @@ def detect_runtime_environment(
         missing_dependencies=tuple(dict.fromkeys(missing)),
         warnings=tuple(dict.fromkeys(warnings)),
         errors=tuple(dict.fromkeys(errors)),
+        backend=selected_backend,
+        host_execution_allowed=runtime.allow_host_execution,
+        display=runtime.display,
     )
 
 

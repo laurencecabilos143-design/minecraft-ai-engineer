@@ -36,6 +36,12 @@ def register_runtime_subparser(subparsers: argparse._SubParsersAction) -> None:
 
     inspect = sub.add_parser("inspect", help="detect Java, launch configs, engine, and images")
     _add_project_argument(inspect)
+    inspect.add_argument(
+        "--backend",
+        choices=("container", "host"),
+        default=None,
+        help="inspect the configured backend or an explicit backend",
+    )
     inspect.add_argument("--json", action="store_true")
 
     prepare = sub.add_parser("prepare", help="snapshot the project into a separate runtime dir")
@@ -44,13 +50,26 @@ def register_runtime_subparser(subparsers: argparse._SubParsersAction) -> None:
     prepare.add_argument("--world", default="mcai-test", help="test world name")
     prepare.add_argument("--seed", default="0", help="test world seed")
     prepare.add_argument(
+        "--backend",
+        choices=("container", "host"),
+        default=None,
+        help="container (default) or explicitly enabled host execution",
+    )
+    prepare.add_argument(
+        "--mod-jar",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="copy a supplied mod JAR into the runtime run/mods directory (repeatable)",
+    )
+    prepare.add_argument(
         "--accept-eula",
         action="store_true",
         help="write eula=true in the runtime copy for a server launch",
     )
     prepare.add_argument("--json", action="store_true")
 
-    launch = sub.add_parser("launch", help="start a prepared run in an isolated container")
+    launch = sub.add_parser("launch", help="start a prepared run")
     _add_project_argument(launch)
     _add_run_argument(launch)
     launch.add_argument(
@@ -59,14 +78,21 @@ def register_runtime_subparser(subparsers: argparse._SubParsersAction) -> None:
         help="required; starts a long-running Minecraft process",
     )
     launch.add_argument("--timeout", type=float, default=None)
+    launch.add_argument(
+        "--capture",
+        action="store_true",
+        help="after a host client starts, capture F2 screenshots",
+    )
     launch.add_argument("--json", action="store_true")
 
-    status = sub.add_parser("status", help="query the container state")
+    status = sub.add_parser("status", help="query the runtime state")
     _add_project_argument(status)
     _add_run_argument(status)
     status.add_argument("--json", action="store_true")
 
-    stop = sub.add_parser("stop", help="gracefully stop the runtime container")
+    stop = sub.add_parser(
+        "stop", help="gracefully stop the runtime process or container"
+    )
     _add_project_argument(stop)
     _add_run_argument(stop)
     stop.add_argument("--timeout", type=float, default=None)
@@ -77,9 +103,33 @@ def register_runtime_subparser(subparsers: argparse._SubParsersAction) -> None:
     _add_run_argument(report)
     report.add_argument("--json", action="store_true")
 
+    capture = sub.add_parser(
+        "capture",
+        help="capture F2 screenshots from a running host client",
+    )
+    _add_project_argument(capture)
+    _add_run_argument(capture)
+    capture.add_argument("--count", type=int, default=1)
+    capture.add_argument("--timeout", type=float, default=None)
+    capture.add_argument("--interval", type=float, default=None)
+    capture.add_argument("--json", action="store_true")
+
+    analyze = sub.add_parser(
+        "analyze",
+        help="pass captured runtime screenshots to the Phase 5 vision system",
+    )
+    _add_project_argument(analyze)
+    _add_run_argument(analyze)
+    analyze.add_argument("--prompt", default=None)
+    analyze.add_argument("--output", type=Path, default=None)
+    analyze.add_argument("--json", action="store_true")
+
 
 def _print_environment(environment: RuntimeEnvironment) -> None:
     print(f"Project: {environment.project_name}")
+    print(f"Backend: {environment.backend}")
+    print(f"Host execution allowed: {environment.host_execution_allowed}")
+    print(f"Display: {environment.display or 'not configured'}")
     print(f"Loader: {environment.loader} {environment.loader_version}".rstrip())
     print(f"Minecraft: {environment.minecraft_version}")
     print(f"Supported target: {environment.supported_target}")
@@ -124,22 +174,46 @@ def _print_environment(environment: RuntimeEnvironment) -> None:
 def _print_run(run: RuntimeRun) -> None:
     print(f"Run: {run.run_id}")
     print(f"State: {run.state}")
+    print(f"Backend: {run.backend}")
     print(f"Side: {run.side}")
     print(f"World: {run.world_name} (seed {run.seed})")
     print(f"Runtime directory: {run.runtime_dir}")
-    print(f"Container name: {run.container_name}")
-    print(f"Container id: {run.container_id or 'none'}")
+    if run.backend == "host":
+        print(f"Host process id: {run.pid or 'none'}")
+    else:
+        print(f"Container name: {run.container_name}")
+        print(f"Container id: {run.container_id or 'none'}")
+    if run.mod_jars:
+        print("Supplied mod JARs:")
+        for item in run.mod_jars:
+            print(f"- {item}")
+    if run.screenshots:
+        print(f"Captured screenshots: {len(run.screenshots)}")
+        for item in run.screenshots:
+            print(f"- {item.path} ({item.width}x{item.height}, sha256 {item.sha256[:12]}...)")
+    if run.capture_status != "not_requested":
+        print(f"Screenshot capture: {run.capture_status}")
+    if run.vision_report_path:
+        print(f"Vision report: {run.vision_report_path}")
     if run.container_id:
         print("Container started; Minecraft startup is not claimed until log evidence is collected.")
+    if run.pid:
+        print("Host process started; Minecraft startup is not claimed until log evidence is collected.")
 
 
 def _print_status(status: RuntimeStatus) -> None:
     print(f"Run: {status.run_id}")
     print(f"State: {status.state}")
+    print(f"Backend: {status.backend}")
     print(f"Engine: {status.engine}")
-    print(f"Container id: {status.container_id or 'none'}")
-    print(f"Container started: {status.container_started}")
-    print(f"Container running: {status.container_running}")
+    if status.backend == "host":
+        print(f"Process id: {status.process_id or 'none'}")
+        print(f"Process started: {status.process_started}")
+        print(f"Process running: {status.process_running}")
+    else:
+        print(f"Container id: {status.container_id or 'none'}")
+        print(f"Container started: {status.container_started}")
+        print(f"Container running: {status.container_running}")
     if status.exit_code is not None:
         print(f"Exit code: {status.exit_code}")
     if status.oom_killed:
@@ -154,7 +228,7 @@ def handle_runtime(args: argparse.Namespace, settings: Settings) -> int:
     command = args.runtime_command
 
     if command == "inspect":
-        environment = service.inspect()
+        environment = service.inspect(args.backend)
         if args.json:
             print(json.dumps(environment.to_dict(), indent=2, sort_keys=True))
         else:
@@ -167,6 +241,8 @@ def handle_runtime(args: argparse.Namespace, settings: Settings) -> int:
             world_name=args.world,
             seed=args.seed,
             accept_eula=args.accept_eula,
+            backend=args.backend,
+            mod_jars=tuple(args.mod_jar),
         )
         if args.json:
             print(json.dumps(run.to_dict(), indent=2, sort_keys=True))
@@ -181,6 +257,7 @@ def handle_runtime(args: argparse.Namespace, settings: Settings) -> int:
             args.run,
             approve=args.approve,
             timeout=args.timeout,
+            capture=args.capture,
         )
         if args.json:
             print(json.dumps(run.to_dict(), indent=2, sort_keys=True))
@@ -206,6 +283,31 @@ def handle_runtime(args: argparse.Namespace, settings: Settings) -> int:
 
     if command == "report":
         report = service.report(args.run)
+        if args.json:
+            print(json.dumps(report.to_dict(), indent=2, sort_keys=True))
+        else:
+            sys.stdout.write(report.to_markdown())
+        return 0
+
+    if command == "capture":
+        run = service.capture(
+            args.run,
+            count=args.count,
+            timeout=args.timeout,
+            interval=args.interval,
+        )
+        if args.json:
+            print(json.dumps(run.to_dict(), indent=2, sort_keys=True))
+        else:
+            _print_run(run)
+        return 0
+
+    if command == "analyze":
+        report = service.analyze_screenshots(
+            args.run,
+            prompt=args.prompt,
+            output=args.output,
+        )
         if args.json:
             print(json.dumps(report.to_dict(), indent=2, sort_keys=True))
         else:

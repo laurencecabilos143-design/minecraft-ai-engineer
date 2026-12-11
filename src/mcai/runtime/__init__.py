@@ -15,7 +15,9 @@ from .models import (
     RuntimeReport,
     RuntimeRun,
     RuntimeStatus,
+    ScreenshotRecord,
 )
+from .screenshots import ScreenshotCapability, detect_screenshot_capability
 from .service import RuntimeService
 
 __all__ = [
@@ -28,6 +30,9 @@ __all__ = [
     "RuntimeRun",
     "RuntimeService",
     "RuntimeStatus",
+    "ScreenshotCapability",
+    "ScreenshotRecord",
+    "detect_screenshot_capability",
     "detect_container_engine",
     "detect_java_installations",
     "detect_runtime_environment",

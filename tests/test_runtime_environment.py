@@ -120,6 +120,41 @@ def test_missing_engine_and_images_are_reported(tmp_path):
     assert any("No docker or podman" in item for item in environment.errors)
 
 
+def test_host_backend_requires_permission_jdk_and_display(tmp_path):
+    project_root = copy_project(tmp_path)
+    java_home = write_jdk(tmp_path, "17.0.10")
+    base = RuntimeSettings(backend="host", allow_host_execution=True, display=":99")
+    environment = detect_runtime_environment(
+        inspect_project(project_root),
+        base,
+        env={"JAVA_HOME": str(java_home)},
+        which=lambda name: None,
+    )
+    assert environment.backend == "host"
+    assert environment.host_execution_allowed is True
+    assert environment.errors == ()
+    assert all(item.available for item in environment.launch_configs)
+
+    no_display = detect_runtime_environment(
+        inspect_project(project_root),
+        RuntimeSettings(backend="host", allow_host_execution=True),
+        env={"JAVA_HOME": str(java_home)},
+        which=lambda name: None,
+    )
+    assert no_display.launch_configs[0].available is True
+    assert no_display.launch_configs[1].available is False
+    assert any("runtime.display" in item for item in no_display.warnings)
+
+    disabled = detect_runtime_environment(
+        inspect_project(project_root),
+        RuntimeSettings(backend="host", display=":99"),
+        env={"JAVA_HOME": str(java_home)},
+        which=lambda name: None,
+    )
+    assert any("Host execution is disabled" in item for item in disabled.errors)
+    assert all(not item.available for item in disabled.launch_configs)
+
+
 def test_unsupported_target_is_an_error(tmp_path):
     project_root = copy_project(tmp_path)
     project = replace(inspect_project(project_root), minecraft_version="1.19.2")

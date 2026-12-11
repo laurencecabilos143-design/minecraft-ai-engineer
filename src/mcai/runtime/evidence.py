@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from mcai.build.redaction import redact_build_output
+from mcai.errors import RuntimeFailure
 
 from .models import (
     EvidenceFile,
@@ -85,16 +86,20 @@ def _files(
             continue
         for pattern in patterns:
             for path in sorted(root.glob(pattern)):
-                if not path.is_file():
+                try:
+                    resolved = path.resolve()
+                except OSError:
                     continue
-                key = str(path.resolve())
+                if not resolved.is_relative_to(runtime_dir) or not resolved.is_file():
+                    continue
+                key = str(resolved)
                 if key in seen:
                     continue
                 seen.add(key)
                 summary = ""
                 if kind == "crash_report":
-                    summary = _crash_summary(path)
-                items.append(_evidence(runtime_dir, path, kind, summary=summary))
+                    summary = _crash_summary(resolved)
+                items.append(_evidence(runtime_dir, resolved, kind, summary=summary))
                 if len(items) >= limit:
                     return tuple(items)
     return tuple(items)
@@ -210,6 +215,8 @@ def collect_evidence(
     """Read bounded evidence from a runtime directory and its project snapshot."""
     runtime_dir = runtime_dir.resolve()
     project = (runtime_dir / run.project_snapshot).resolve()
+    if not project.is_relative_to(runtime_dir):
+        raise RuntimeFailure("runtime project snapshot escapes the runtime directory")
     log_roots = (
         runtime_dir / "logs",
         project / "run" / "logs",
@@ -248,6 +255,18 @@ def collect_evidence(
         if screenshots
         else ()
     )
+    if screenshot_files:
+        # The runtime copy and the project snapshot can contain the same
+        # Minecraft screenshot; the runtime copy is listed first.
+        seen_names: set[str] = set()
+        unique_screenshots = []
+        for item in screenshot_files:
+            name = Path(item.path).name
+            if name in seen_names:
+                continue
+            seen_names.add(name)
+            unique_screenshots.append(item)
+        screenshot_files = tuple(unique_screenshots)
 
     log_text = ""
     for item in logs:

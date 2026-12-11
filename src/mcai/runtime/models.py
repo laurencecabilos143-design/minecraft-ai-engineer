@@ -94,6 +94,9 @@ class RuntimeEnvironment:
     missing_dependencies: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
+    backend: str = "container"
+    host_execution_allowed: bool = False
+    display: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -119,7 +122,49 @@ class RuntimeEnvironment:
             "missing_dependencies": list(self.missing_dependencies),
             "warnings": list(self.warnings),
             "errors": list(self.errors),
+            "backend": self.backend,
+            "host_execution_allowed": self.host_execution_allowed,
+            "display": self.display,
         }
+
+
+@dataclass(frozen=True)
+class ScreenshotRecord:
+    """A validated screenshot captured from a real runtime process."""
+
+    path: str
+    viewpoint: str = "current"
+    captured_at: str = ""
+    source: str = "minecraft_f2"
+    sha256: str = ""
+    width: int = 0
+    height: int = 0
+    size_bytes: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "path": self.path,
+            "viewpoint": self.viewpoint,
+            "captured_at": self.captured_at,
+            "source": self.source,
+            "sha256": self.sha256,
+            "width": self.width,
+            "height": self.height,
+            "size_bytes": self.size_bytes,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ScreenshotRecord":
+        return cls(
+            path=str(data.get("path", "")),
+            viewpoint=str(data.get("viewpoint", "current")),
+            captured_at=str(data.get("captured_at", "")),
+            source=str(data.get("source", "minecraft_f2")),
+            sha256=str(data.get("sha256", "")),
+            width=int(data.get("width", 0) or 0),
+            height=int(data.get("height", 0) or 0),
+            size_bytes=int(data.get("size_bytes", 0) or 0),
+        )
 
 
 @dataclass(frozen=True)
@@ -149,6 +194,14 @@ class RuntimeRun:
     stopped_at: str | None = None
     warnings: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
+    backend: str = "container"
+    pid: int | None = None
+    process_start_ticks: int | None = None
+    mod_jars: tuple[str, ...] = ()
+    screenshots: tuple[ScreenshotRecord, ...] = ()
+    capture_status: str = "not_requested"
+    capture_notes: tuple[str, ...] = ()
+    vision_report_path: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -175,6 +228,14 @@ class RuntimeRun:
             "stopped_at": self.stopped_at,
             "warnings": list(self.warnings),
             "errors": list(self.errors),
+            "backend": self.backend,
+            "pid": self.pid,
+            "process_start_ticks": self.process_start_ticks,
+            "mod_jars": list(self.mod_jars),
+            "screenshots": [item.to_dict() for item in self.screenshots],
+            "capture_status": self.capture_status,
+            "capture_notes": list(self.capture_notes),
+            "vision_report_path": self.vision_report_path,
         }
 
     @classmethod
@@ -205,12 +266,28 @@ class RuntimeRun:
             stopped_at=(str(data["stopped_at"]) if data.get("stopped_at") else None),
             warnings=tuple(str(item) for item in data.get("warnings", [])),
             errors=tuple(str(item) for item in data.get("errors", [])),
+            backend=str(data.get("backend", "container")),
+            pid=int(data["pid"]) if data.get("pid") is not None else None,
+            process_start_ticks=(
+                int(data["process_start_ticks"])
+                if data.get("process_start_ticks") is not None
+                else None
+            ),
+            mod_jars=tuple(str(item) for item in data.get("mod_jars", [])),
+            screenshots=tuple(
+                ScreenshotRecord.from_dict(item)
+                for item in data.get("screenshots", [])
+                if isinstance(item, dict)
+            ),
+            capture_status=str(data.get("capture_status", "not_requested")),
+            capture_notes=tuple(str(item) for item in data.get("capture_notes", [])),
+            vision_report_path=str(data.get("vision_report_path", "")),
         )
 
 
 @dataclass(frozen=True)
 class RuntimeStatus:
-    """Live container state, without claiming Minecraft itself started."""
+    """Live runtime state, without claiming Minecraft itself started."""
 
     run_id: str
     state: str
@@ -223,6 +300,10 @@ class RuntimeStatus:
     finished_at: str | None = None
     oom_killed: bool = False
     message: str = ""
+    backend: str = "container"
+    process_id: int | None = None
+    process_started: bool = False
+    process_running: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -237,6 +318,10 @@ class RuntimeStatus:
             "finished_at": self.finished_at,
             "oom_killed": self.oom_killed,
             "message": self.message,
+            "backend": self.backend,
+            "process_id": self.process_id,
+            "process_started": self.process_started,
+            "process_running": self.process_running,
         }
 
 
@@ -329,6 +414,10 @@ class RuntimeReport:
     warnings: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
     report_path: str = ""
+    backend: str = "container"
+    process_started: bool = False
+    capture_status: str = "not_requested"
+    vision_report_path: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -349,6 +438,10 @@ class RuntimeReport:
             "warnings": list(self.warnings),
             "errors": list(self.errors),
             "report_path": self.report_path,
+            "backend": self.backend,
+            "process_started": self.process_started,
+            "capture_status": self.capture_status,
+            "vision_report_path": self.vision_report_path,
         }
 
     @classmethod
@@ -398,6 +491,10 @@ class RuntimeReport:
             warnings=tuple(str(item) for item in data.get("warnings", [])),
             errors=tuple(str(item) for item in data.get("errors", [])),
             report_path=str(data.get("report_path", "")),
+            backend=str(data.get("backend", "container")),
+            process_started=bool(data.get("process_started", False)),
+            capture_status=str(data.get("capture_status", "not_requested")),
+            vision_report_path=str(data.get("vision_report_path", "")),
         )
 
     def to_markdown(self) -> str:
@@ -405,10 +502,14 @@ class RuntimeReport:
             f"# Runtime report: {self.run_id}",
             "",
             f"- State: `{self.state}`",
+            f"- Backend: `{self.backend}`",
             f"- Side: `{self.side}`",
             f"- Loader: `{self.loader}` {self.loader_version}".rstrip(),
             f"- Minecraft: `{self.minecraft_version}`",
             f"- Container started: `{self.container_started}`",
+            f"- Host process started: `{self.process_started}`",
+            f"- Screenshot capture: `{self.capture_status}`",
+            f"- Vision report: `{self.vision_report_path or 'none'}`",
             f"- Minecraft startup observed: `{self.minecraft_started}`",
             f"- World generation verified: `{self.world.generated}`",
             f"- World status: `{self.world.status}`",
