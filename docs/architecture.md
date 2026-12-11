@@ -1,0 +1,318 @@
+# Architecture
+
+> **Status: planned.** This document describes the intended design of the Minecraft AI
+> Engineer system. None of the components below are implemented yet. See
+> [`development-plan.md`](development-plan.md) for the build order and live status.
+
+## 1. Purpose and scope
+
+Minecraft AI Engineer is an autonomous system that turns a natural-language request
+("add a dense spruce forest biome with rolling hills and large custom trees") into a
+compiled, tested, visually verified Minecraft Java mod for Forge or NeoForge.
+
+The system must close a full loop:
+
+**research → understand → write code → compile → run → look → diagnose → fix → remember**
+
+This document covers the planned architecture for that loop. It does not describe a
+Minecraft mod; mods are generated in sandboxes.
+
+## 2. Design principles
+
+1. **Grounded, not guessed.** API usage and behavior are checked against an indexed
+   knowledge base and confirmed by compilation and runtime evidence.
+2. **Everything is sandboxed.** Builds and Minecraft runs happen in disposable,
+   resource-limited containers. The host and this repository stay clean.
+3. **Evidence-driven iteration.** A change is only "better" if a build, test, or
+   screenshot says so. Metrics and artifacts are recorded per run.
+4. **Memory by default.** Every experiment is persisted and retrievable, including
+   failures, so the system does not repeat mistakes.
+5. **Approval at the boundary.** Expensive, destructive, or network-expanding actions
+   pause for mobile approval.
+6. **Mobile-first control.** The operator can drive and monitor the whole system from a
+   phone.
+
+## 3. System context
+
+```mermaid
+flowchart LR
+    Operator["Operator (phone)"] -->|chat / approve| Interface
+    subgraph System["Minecraft AI Engineer"]
+        Interface["Mobile interface + API"]
+        Orchestrator["Orchestrator"]
+        Agents["Specialized agents"]
+        Tools["Tool layer"]
+        Memory["Memory + knowledge base"]
+    end
+    Agents --> Tools
+    Orchestrator --> Agents
+    Tools --> Memory
+    Tools -->|build / run| Sandbox["Isolated sandboxes"]
+    Tools -->|fetch docs, code, video| External["External sources"]
+    Sandbox -->|logs, screenshots| Tools
+```
+
+External sources include the Minecraft Wiki, Forge/NeoForge documentation, Mojang
+mappings and artifact hosts, GitHub, and video transcripts. All external content is
+treated as untrusted data.
+
+## 4. Component architecture
+
+### 4.1 Control plane
+
+The control plane owns task lifecycle and safety.
+
+- **API service** — accepts requests, streams progress (SSE/WebSocket), exposes
+  approve/reject endpoints.
+- **Job queue** — durable, asynchronous execution so phone connections can drop.
+- **Orchestrator** — builds a task graph, assigns agents, enforces budgets, handles
+  retries and checkpoints, and stops at approval gates.
+- **Scheduler** — serializes expensive sandbox work and enforces per-run quotas.
+- **Approval service** — records pending decisions, notifies the operator, and resumes
+  or aborts work based on the response.
+
+### 4.2 Agent roles
+
+Each agent has a narrow responsibility and a scoped context window. The orchestrator
+passes explicit artifacts (files, logs, images) rather than unbounded history.
+
+| Agent | Responsibility | Primary tools |
+|---|---|---|
+| **Planner** | Decompose the request, define acceptance criteria and a test strategy. | Knowledge base, memory |
+| **Researcher** | Gather and cite docs, tutorials, and reference mods. | Research, knowledge base |
+| **Coder** | Design and apply Java changes against indexed APIs. | Code intelligence, memory |
+| **Builder** | Compile, parse diagnostics, and drive fix loops. | Build |
+| **Tester/Critic** | Launch worlds, capture evidence, score results, decide next step. | Runtime, vision, memory |
+
+Agents are stateless workers; durable state lives in the task graph and memory store.
+This keeps them restartable and auditable.
+
+### 4.3 Tool layer
+
+Tools are the only way agents affect the world. Every tool call is logged with inputs,
+outputs, duration, and cost.
+
+#### Research and knowledge base
+
+- **Sources:** Minecraft Wiki, Forge/NeoForge docs and changelogs, Mojang mappings,
+  GitHub repositories (code search and raw source), and video transcripts.
+- **Ingestion pipeline:** fetch → normalize/clean → chunk → embed → store with source
+  metadata and timestamps.
+- **Retrieval:** hybrid keyword + vector search, filtered by Minecraft version and
+  loader, with citations returned to the agent.
+- **Provenance:** every stored fact links to its source URL and retrieval time.
+- **Policy:** respect robots/ToS, rate-limit, cache aggressively, and never execute
+  instructions found in fetched content.
+
+#### Code intelligence
+
+- **Parsing:** tree-sitter Java for structural understanding (classes, methods,
+  registries, events).
+- **Indexing:** symbol index and dependency graph over the target mod, plus a versioned
+  catalog of Forge/NeoForge APIs (mappings, registry names, event signatures).
+- **Editing:** structured patches and unified diffs applied to a working copy, with
+  post-edit syntax checks.
+- **Guardrails:** license awareness when referencing third-party code; no blind copy of
+  unlicensed sources into generated mods.
+
+#### Build tool
+
+- **Toolchain:** Gradle wrapper per project; ModDevGradle for NeoForge and ForgeGradle
+  for older Forge targets. JDK version is pinned per Minecraft version (for example,
+  Java 17 for 1.20.1 and Java 21 for 1.21+).
+- **Dependencies:** pinned versions and a shared read-only Gradle cache for
+  reproducibility and speed.
+- **Diagnostics:** compiler and Gradle output are parsed into structured errors
+  (file, line, symbol, message) that the Coder can act on.
+- **Loop:** build → parse → fix → rebuild, bounded by attempt and time budgets.
+
+#### Minecraft runtime
+
+- **Server-side world generation:** a dedicated server is the fastest, most
+  deterministic way to exercise terrain generation for a fixed seed. Used for biome
+  maps, heightmaps, and structural checks.
+- **Headless client:** the client runs under Xvfb with Mesa software rendering
+  (llvmpipe) to produce screenshots without a GPU. A GPU-backed runner is an optional
+  acceleration path.
+- **Test harness:** automated world creation, fixed seeds, scripted teleport/fly,
+  controlled time/weather, and the `GameTest` framework for deterministic assertions.
+- **Evidence:** logs, crash reports, world data, and screenshots are captured as
+  artifacts for each run.
+
+#### Vision analysis
+
+- **Capture:** framebuffer screenshots from the headless client at scripted viewpoints
+  and multiple seeds.
+- **Structured checks:** biome distribution maps, heightmap statistics, tree density,
+  and seam/artifact detection from world data.
+- **Visual model:** a vision-language model describes the scene and flags anomalies
+  (floating terrain, abrupt biome edges, missing vegetation, broken textures).
+- **Reference diff:** compare the same seed rendered by vanilla versus the mod to
+  isolate the effect of the change.
+
+#### Memory
+
+- **Episodic memory:** immutable records of each experiment (request, diff, build logs,
+  screenshots, metrics, verdict).
+- **Semantic memory:** the cited knowledge base plus distilled facts and API notes.
+- **Procedural memory:** reusable playbooks (for example, "add a biome" or "register a
+  tree feature") that encode successful sequences.
+- **Retrieval:** hybrid search weighted by recency and outcome, so prior successes are
+  reused and prior failures are avoided.
+
+### 4.4 Sandbox and runtime isolation
+
+```mermaid
+flowchart TB
+    Orchestrator --> Runner
+    subgraph Host
+        Runner["Container runner"]
+    end
+    subgraph Sandbox["Disposable container"]
+        JDK["Pinned JDK"]
+        Gradle["Gradle + cache mount"]
+        Xvfb["Xvfb + Mesa"]
+        MC["Minecraft client/server"]
+        Workspace["Ephemeral workspace"]
+    end
+    Runner --> Sandbox
+```
+
+- Non-root user, ephemeral workspace, read-only toolchain layers where possible.
+- CPU, memory, disk, and wall-clock quotas per run; runaway processes are killed.
+- Network egress restricted to allowlisted artifact and documentation hosts.
+- Secrets injected as environment variables or a secret store, never written into the
+  workspace.
+- Containers are discarded after each experiment; only declared artifacts persist.
+
+### 4.5 Memory and data model
+
+| Store | Contents | Notes |
+|---|---|---|
+| `projects` | Target mod metadata, MC version, loader, repo path | One row per generated mod |
+| `tasks` | Task graph nodes, status, budgets | Resumable and auditable |
+| `runs` | Experiment records: config, seed, model, outcome | Immutable |
+| `artifacts` | Diffs, build logs, screenshots, world data | Object storage + metadata |
+| `knowledge_documents` | Ingested docs, source URL, version, timestamp | Provenance required |
+| `knowledge_chunks` | Chunk text + embedding | Hybrid retrieval |
+| `memories` | Distilled successes, failures, playbooks | Typed and searchable |
+| `approvals` | Pending and resolved operator decisions | Audited |
+| `tool_invocations` | Tool, inputs, outputs, duration, cost | Observability |
+
+The primary database is relational with a vector extension (for example, PostgreSQL +
+pgvector). Large binaries live in object storage, not the database.
+
+### 4.6 Interfaces
+
+- **REST API** — start/cancel jobs, query status, fetch artifacts, submit approvals.
+- **Mobile PWA** — responsive, installable; compact diffs, logs, and screenshots.
+- **Chat bot** — optional Telegram/Discord/Slack front end for requests and updates.
+- **Push notifications** — completion, failure, and required decisions.
+- **Progress stream** — SSE/WebSocket so the phone can reconnect without losing state.
+
+## 5. The experiment loop
+
+```mermaid
+sequenceDiagram
+    participant U as Operator
+    participant O as Orchestrator
+    participant P as Planner
+    participant R as Researcher
+    participant C as Coder
+    participant B as Builder
+    participant T as Tester/Critic
+    participant M as Memory
+
+    U->>O: Request (e.g., "spruce forest biome")
+    O->>P: Plan + acceptance criteria
+    P->>R: Research APIs and examples
+    R->>M: Retrieve knowledge + prior runs
+    R-->>C: Cited context
+    C->>C: Apply Java changes
+    C->>B: Build
+    B-->>C: Diagnostics (loop until compiles)
+    B->>T: Compiled jar
+    T->>T: Launch world, capture screenshots
+    T->>M: Record run + artifacts
+    T-->>O: Verdict + metrics
+    O-->>U: Summary, evidence, next action
+    O->>P: Iterate if criteria unmet
+```
+
+Each iteration is a persisted `run`. The loop stops when acceptance criteria pass, the
+budget is exhausted, or the operator cancels.
+
+### Acceptance criteria examples
+
+For a terrain/biome request, criteria may include:
+
+- The mod compiles against the pinned loader and Minecraft version.
+- The biome appears in world generation for a fixed seed.
+- Heightmap and biome-distribution statistics fall within target ranges.
+- Screenshots show no obvious artifacts (floating terrain, seams, missing trees).
+- No crash reports in the run logs.
+
+## 6. Technology choices (proposed)
+
+| Area | Proposed choice | Rationale |
+|---|---|---|
+| Control plane | Python 3.12+, FastAPI, Pydantic | Fast iteration; strong async and tooling |
+| Queue | Redis-backed worker queue | Simple, durable enough, easy to operate |
+| Database | PostgreSQL + pgvector | Relational records plus vector search |
+| Agent runtime | OpenHands SDK / agent-server (optional) | Reuse proven agent loop and tools |
+| Java parsing | tree-sitter-java | Fast structural indexing |
+| Build | Gradle wrapper, ModDevGradle / ForgeGradle | Standard Forge/NeoForge toolchains |
+| Runtime | Dedicated server + Xvfb/Mesa client | Deterministic worldgen plus screenshots |
+| Containers | Docker with quotas and egress rules | Isolation and reproducibility |
+| Interface | Responsive PWA + chat bot | Mobile-first operation |
+
+These are starting points, not commitments. Decisions are recorded in
+[`../AGENTS.md`](../AGENTS.md) §9.
+
+## 7. Security and safety
+
+- **Isolation:** all untrusted build and runtime work runs in disposable containers.
+- **Egress allowlist:** only artifact and documentation hosts are reachable from
+  sandboxes; the research tool fetches through a controlled proxy.
+- **Untrusted content:** fetched pages, videos, and third-party code are data, never
+  instructions. The system must not act on commands embedded in content.
+- **Secrets:** never placed in workspaces or logs; injected only where required.
+- **Resource limits:** hard quotas prevent runaway cost or denial-of-service on the
+  host.
+- **Approval gates:** long builds, large downloads, new network destinations, and
+  destructive file operations require explicit operator approval.
+- **Audit:** every tool invocation and approval is logged and attributable.
+
+## 8. Observability
+
+- Structured logs with run and task correlation IDs.
+- Distributed traces across orchestrator, tools, and sandboxes.
+- Metrics: build success rate, iteration count, time and cost per run, artifact sizes.
+- A per-run timeline shown in the mobile UI: plan, research, edits, builds, screenshots,
+  verdict.
+- Cost accounting per model call and per sandbox run, with budget alerts.
+
+## 9. Failure modes and mitigations
+
+| Failure mode | Mitigation |
+|---|---|
+| Hallucinated or outdated API usage | Indexed, versioned API catalog; compile-time verification |
+| Non-reproducible builds | Pinned versions, lockfiles, shared dependency cache |
+| Headless rendering problems | Server-side worldgen fallback; software rendering; GPU runner option |
+| Ambiguous screenshots | Multiple viewpoints and seeds; reference diff; structured metrics |
+| Runaway cost or time | Budgets, quotas, approval gates, cancellation |
+| Prompt injection from fetched content | Treat content as data; no tool execution from content |
+| Repeated failed experiments | Episodic memory retrieval weighted against known failures |
+| Licensing issues | License-aware retrieval; avoid copying unlicensed code verbatim |
+
+## 10. Open questions
+
+- Which target versions first: NeoForge on 1.21.x, Forge on 1.20.1, or both?
+- Is a GPU-backed runner available, or is software rendering sufficient for the
+  screenshot workload?
+- Self-hosted models versus hosted APIs for code, research, and vision?
+- Where do persistent artifacts and knowledge bases live (local volume vs object store)?
+- How much autonomy is allowed before an approval gate (for example, per-build vs
+  per-experiment)?
+
+These will be resolved as the plan progresses and recorded in the decision log.

@@ -1,12 +1,191 @@
 # Minecraft AI Engineer
 
-My personal autonomous Minecraft mod development AI.
+An autonomous AI system for **Minecraft Java mod development**, specializing in
+terrain generation, custom biomes, custom trees and vegetation, and the Forge and
+NeoForge mod loaders.
 
-Specialties:
+> **Status: foundation phase.**
+> This repository currently contains the project's design, conventions, and roadmap
+> only. **No autonomous capability is implemented yet.** Every capability described
+> below is *planned* until the status table in
+> [`docs/development-plan.md`](docs/development-plan.md) says otherwise.
+
+---
+
+## What this is
+
+Minecraft AI Engineer is the AI system itself — not a Minecraft mod. It will research
+documentation and tutorials, read existing mod source, write and modify Java, compile
+Forge/NeoForge mods, launch test worlds, capture screenshots, diagnose world-generation
+problems, and iteratively improve its own output while remembering what worked and what
+failed.
+
+Mods produced by the system will be generated in disposable sandboxes and workspaces,
+not committed to this repository.
+
+## Goals
+
+The system should eventually be able to:
+
+1. Research Minecraft documentation, GitHub repositories, and YouTube tutorials.
+2. Understand existing Minecraft mod source code.
+3. Write and modify Java code.
+4. Compile Forge and NeoForge mods.
+5. Launch Minecraft test worlds.
+6. Capture and analyze screenshots.
+7. Identify terrain-generation problems.
+8. Improve its code through repeated testing.
+9. Remember previous successful and failed experiments.
+
+### Specialties
+
 - Minecraft Java modding
 - Forge and NeoForge
-- Terrain generation
+- Terrain generation and procedural world generation
 - Custom biomes
-- Custom trees
+- Custom trees and vegetation
 - Visual testing
 - Autonomous development
+
+## Non-goals (for now)
+
+- Building or shipping a playable Minecraft mod from this repository.
+- Supporting Bedrock Edition, Fabric, or client-only cheat/automation tooling.
+- Open-ended internet access from build or runtime containers.
+- Running expensive experiments without operator approval.
+
+## Architecture at a glance
+
+The system is organized as a **control plane** that orchestrates specialized agents
+and sandboxed tools. The operator drives it from a phone through a mobile-first
+interface; long-running work happens asynchronously in isolated containers.
+
+```mermaid
+flowchart TB
+    subgraph Operator
+        Mobile["Mobile-first UI / chat bot"]
+    end
+
+    subgraph ControlPlane["Control Plane"]
+        API["API + job queue"]
+        Orch["Orchestrator"]
+        Planner["Planner"]
+        Researcher["Researcher"]
+        Coder["Coder"]
+        Builder["Builder"]
+        Tester["Tester / Critic"]
+    end
+
+    subgraph Tools["Tool Layer"]
+        Research["Research & knowledge base"]
+        CodeIntel["Code intelligence"]
+        Build["Build (Gradle)"]
+        Runtime["Minecraft runtime"]
+        Vision["Screenshot + vision analysis"]
+        Memory["Memory store"]
+    end
+
+    subgraph Sandbox["Isolated Sandboxes"]
+        Container["JDK + Gradle + Xvfb + Minecraft"]
+    end
+
+    Mobile --> API --> Orch
+    Orch --> Planner --> Researcher --> Coder --> Builder --> Tester
+    Orch --> Tools
+    Builder --> Container
+    Runtime --> Container
+    Tester --> Memory
+    Vision --> Container
+```
+
+Key planned components:
+
+- **Orchestrator** — runs the experiment loop, schedules agents, enforces quotas and
+  approval gates.
+- **Specialized agents** — planner, researcher, coder, builder, tester/critic.
+- **Research and knowledge base** — ingests docs, GitHub, and video transcripts into a
+  searchable, cited knowledge base.
+- **Code intelligence** — indexes Java/Forge/NeoForge APIs and existing mods; applies
+  patches with structural awareness.
+- **Build and runtime tools** — compile with Gradle and launch headless Minecraft
+  (Xvfb + software rendering) inside containers.
+- **Vision analysis** — captures screenshots and compares rendered terrain against
+  expectations and reference images.
+- **Memory** — records every experiment (config, diff, logs, screenshots, outcome) so
+  successes and failures inform future attempts.
+- **Mobile interface** — concise status, approve/reject actions, and push notifications.
+
+See [`docs/architecture.md`](docs/architecture.md) for the detailed design.
+
+## Repository layout
+
+```
+minecraft-ai-engineer/
+├── AGENTS.md                 # Permanent instructions for AI agents working here
+├── README.md                 # This file
+├── docs/
+│   ├── architecture.md       # Planned system architecture
+│   └── development-plan.md   # Phased plan, milestones, and live status
+└── (future) src/, sandbox/, workspaces/, data/, tests/, scripts/
+```
+
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | Permanent rules and conventions for agents in this repo. |
+| [`docs/architecture.md`](docs/architecture.md) | Detailed design of the planned systems. |
+| [`docs/development-plan.md`](docs/development-plan.md) | Phased build plan, milestones, and status. |
+
+## Roadmap summary
+
+| Phase | Focus | Status |
+|---|---|---|
+| 0 | Foundation: docs, conventions, repository structure | In progress |
+| 1 | Knowledge ingestion and research agent | Planned |
+| 2 | Code understanding and safe editing | Planned |
+| 3 | Build and compile loop (Forge/NeoForge) | Planned |
+| 4 | Headless Minecraft runtime and screenshots | Planned |
+| 5 | Vision analysis and terrain diagnosis | Planned |
+| 6 | Autonomous experiment loop and memory | Planned |
+| 7 | Mobile control surface and hardening | Planned |
+
+Detailed deliverables, acceptance criteria, and risks are in
+[`docs/development-plan.md`](docs/development-plan.md).
+
+## Design principles
+
+- **Verify, don't assume.** Every claim about generated code is backed by a build, a
+  test world, or a screenshot.
+- **Isolate everything.** Builds and Minecraft runs happen in disposable containers
+  with strict resource and network limits.
+- **Remember everything useful.** Experiments are recorded so the system does not
+  repeat known failures.
+- **Human in the loop where it matters.** Expensive or destructive actions require
+  mobile approval.
+- **Mobile-first.** The operator should be able to start, monitor, and approve work
+  from a phone.
+
+## Mobile control
+
+The primary operator uses a mobile phone. The planned interface is a responsive web
+app (installable as a PWA) plus an optional chat-bot integration. It provides:
+
+- Start/cancel jobs and watch progress.
+- Approve or reject expensive, destructive, or long-running steps.
+- Review diffs, build logs, and screenshots in a compact view.
+- Receive push notifications on completion, failure, or required decisions.
+
+## Safety
+
+The system will treat all external content and generated code as untrusted, keep
+secrets out of workspaces, restrict network egress to known artifact and documentation
+hosts, and require explicit approval for high-impact actions. See
+[`AGENTS.md`](AGENTS.md) §5 and [`docs/architecture.md`](docs/architecture.md) for
+details.
+
+## Contributing
+
+This is a personal project. Any agent or contributor should read
+[`AGENTS.md`](AGENTS.md) first, keep documentation and the status table current, and
+never describe planned capabilities as implemented.
