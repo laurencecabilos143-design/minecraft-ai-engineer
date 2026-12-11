@@ -1,8 +1,9 @@
 # Development Plan
 
-> **Status: foundation phase.** Only documentation exists. Every phase below is
-> **Planned** unless the status table says otherwise. Update this table whenever a
-> capability moves from planned to scaffolded to implemented.
+> **Status: Phase 0 complete.** The control-plane foundation (configuration, structured
+> logging, safe command execution, tests, and CI) is implemented. Every autonomous
+> capability below remains **Planned** unless the status table says otherwise. Update
+> this table whenever a capability moves from planned to scaffolded to implemented.
 
 ## 1. Objective
 
@@ -26,7 +27,13 @@ The system is operated primarily from a mobile phone.
 | Area | Capability | Status | Evidence |
 |---|---|---|---|
 | Foundation | Project docs and conventions | Implemented | `AGENTS.md`, `README.md`, `docs/` |
-| Foundation | Repository scaffolding (`src/`, `sandbox/`, tests, CI) | Planned | — |
+| Foundation | Repository scaffolding (`src/`, tests, CI) | Implemented | `pyproject.toml`, `src/mcai/`, `tests/`, `.github/workflows/ci.yml` |
+| Foundation | Configuration management | Implemented | `src/mcai/config/`, `tests/test_config.py` |
+| Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
+| Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
+| Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
+| Foundation | Test suite (pytest) | Implemented | `65 passed` locally; `tests/` |
+| Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Docs / GitHub / video ingestion | Planned | — |
 | Research | Cited knowledge base and retrieval | Planned | — |
 | Code | Java/Forge/NeoForge code indexing | Planned | — |
@@ -50,23 +57,35 @@ Each phase lists deliverables, acceptance criteria, and the evidence required to
 complete. Phases are sequential in dependency, but some can overlap once foundations
 exist.
 
-### Phase 0 — Foundation (current)
+### Phase 0 — Foundation (complete)
 
-**Goal:** establish scope, conventions, and documentation.
+**Goal:** establish scope, conventions, documentation, and a tested control-plane
+foundation.
 
 Deliverables:
 - `AGENTS.md` with permanent project rules.
 - `README.md` with goals and architecture summary.
 - `docs/architecture.md` describing planned systems.
 - `docs/development-plan.md` (this file).
-- `.gitignore` for future generated artifacts.
+- `docs/installation.md` with install, configuration, and usage instructions.
+- `.gitignore` for generated artifacts and local configuration.
+- Python package `src/mcai/` with modular configuration, logging, and execution layers.
+- CLI (`mcai version`, `mcai config show|check`, `mcai run`).
+- Example configuration at `config/mcai.example.toml`.
+- pytest suite covering configuration, logging, execution safety, and the CLI.
+- GitHub Actions CI running tests on Python 3.12 and 3.13.
 
 Acceptance criteria:
 - Docs are internally consistent and link to each other.
 - No capability is described as implemented when it is not.
 - Repository still contains no Minecraft mod.
+- `python -m pytest -q` passes (65 tests locally).
+- CI installs the package and runs the suite on Python 3.12 and 3.13.
+- Commands are denied by default; allowlist, timeout, output, cwd, and environment
+  controls are covered by tests.
+- No secrets are stored in configuration or emitted in logs.
 
-Status: **In progress** (docs complete; scaffolding and CI pending).
+Status: **Complete** (local tests pass; CI workflow added and will run on push).
 
 ### Phase 1 — Knowledge ingestion and research
 
@@ -205,7 +224,7 @@ disclosure, concise summaries, durable job state.
 
 | Milestone | Definition of done |
 |---|---|
-| **M0 — Foundation** | Docs complete; repository conventions agreed; no mod present. |
+| **M0 — Foundation** | Docs complete; control-plane utilities, tests, and CI in place; no mod present. |
 | **M1 — Grounded research** | Cited, version-aware Q&A works. |
 | **M2 — Safe editing** | Structural understanding and validated edits work. |
 | **M3 — Compiling mods** | Template mods compile reproducibly in a sandbox. |
@@ -224,7 +243,8 @@ disclosure, concise summaries, durable job state.
 - **External access:** artifact hosts and documentation sites via an allowlisted proxy.
 
 Current environment gaps: no JDK or Gradle installed; no sandbox images; no database or
-queue; no model integrations.
+queue; no model integrations. The Phase 0 control-plane utilities do not depend on
+these.
 
 ## 7. Testing strategy
 

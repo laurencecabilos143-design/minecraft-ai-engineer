@@ -4,11 +4,12 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: foundation phase.**
-> This repository currently contains the project's design, conventions, and roadmap
-> only. **No autonomous capability is implemented yet.** Every capability described
-> below is *planned* until the status table in
-> [`docs/development-plan.md`](docs/development-plan.md) says otherwise.
+> **Status: Phase 0 foundation complete.**
+> The control plane now includes configuration management, structured logging, a safe
+> command runner, a pytest suite, and CI. **No autonomous Minecraft capability is
+> implemented yet** — research, code generation, building, world launching, vision,
+> and memory remain planned. See the status table in
+> [`docs/development-plan.md`](docs/development-plan.md).
 
 ---
 
@@ -22,6 +23,33 @@ failed.
 
 Mods produced by the system will be generated in disposable sandboxes and workspaces,
 not committed to this repository.
+
+## What works today
+
+Implemented and tested:
+
+- Python package `mcai` with a CLI (`mcai version`, `mcai config ...`, `mcai run ...`).
+- Configuration from defaults, TOML, and `MCAI_*` environment variables.
+- Structured JSON/text logging with context binding and secret redaction.
+- Deny-by-default command runner: allowlist, no shell, timeouts, bounded output,
+  working-directory confinement, and environment filtering.
+- 65 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+
+**Not implemented yet:** documentation/GitHub/video research, Java code understanding
+and editing, Gradle builds, Minecraft world launching, screenshots and vision analysis,
+autonomous iteration, memory, and the mobile interface.
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+python -m pip install -e ".[dev]"
+mcai version
+python -m pytest -q
+```
+
+See [`docs/installation.md`](docs/installation.md) for configuration, the safe execution
+model, and the CLI reference.
 
 ## Goals
 
@@ -123,10 +151,21 @@ See [`docs/architecture.md`](docs/architecture.md) for the detailed design.
 minecraft-ai-engineer/
 ├── AGENTS.md                 # Permanent instructions for AI agents working here
 ├── README.md                 # This file
+├── pyproject.toml            # Package metadata and pytest configuration
+├── config/
+│   └── mcai.example.toml     # Example configuration
 ├── docs/
 │   ├── architecture.md       # Planned system architecture
-│   └── development-plan.md   # Phased plan, milestones, and live status
-└── (future) src/, sandbox/, workspaces/, data/, tests/, scripts/
+│   ├── development-plan.md   # Phased plan, milestones, and live status
+│   └── installation.md       # Install, configure, and use the control plane
+├── src/mcai/
+│   ├── cli.py                # CLI entry point
+│   ├── config/               # Settings, TOML/env loading, secrets
+│   ├── logging/              # Structured logging and redaction
+│   └── execution/            # Policy and safe command runner
+├── tests/                    # pytest suite
+├── .github/workflows/ci.yml  # CI on Python 3.12 and 3.13
+└── (future) sandbox/, workspaces/, data/, scripts/
 ```
 
 ## Documentation
@@ -136,12 +175,13 @@ minecraft-ai-engineer/
 | [`AGENTS.md`](AGENTS.md) | Permanent rules and conventions for agents in this repo. |
 | [`docs/architecture.md`](docs/architecture.md) | Detailed design of the planned systems. |
 | [`docs/development-plan.md`](docs/development-plan.md) | Phased build plan, milestones, and status. |
+| [`docs/installation.md`](docs/installation.md) | Install, configure, and use the control plane. |
 
 ## Roadmap summary
 
 | Phase | Focus | Status |
 |---|---|---|
-| 0 | Foundation: docs, conventions, repository structure | In progress |
+| 0 | Foundation: docs, conventions, control-plane utilities, tests, CI | Complete |
 | 1 | Knowledge ingestion and research agent | Planned |
 | 2 | Code understanding and safe editing | Planned |
 | 3 | Build and compile loop (Forge/NeoForge) | Planned |

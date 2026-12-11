@@ -1,0 +1,19 @@
+"""Shared exception types for the control plane."""
+
+from __future__ import annotations
+
+
+class McaiError(Exception):
+    """Base class for all project-specific errors."""
+
+
+class ConfigError(McaiError):
+    """Raised when configuration is missing, malformed, or invalid."""
+
+
+class ExecutionError(McaiError):
+    """Raised when a command cannot be started or executed."""
+
+
+class CommandRejected(ExecutionError):
+    """Raised when a command violates the execution policy."""

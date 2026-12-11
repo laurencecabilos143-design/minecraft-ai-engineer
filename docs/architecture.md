@@ -1,7 +1,9 @@
 # Architecture
 
-> **Status: planned.** This document describes the intended design of the Minecraft AI
-> Engineer system. None of the components below are implemented yet. See
+> **Status: partially implemented.** The Phase 0 control-plane foundation
+> (configuration, structured logging, and safe command execution) is implemented in
+> `src/mcai/`. The autonomous components below — agents, research, code intelligence,
+> builds, runtime, vision, memory, and interfaces — remain planned. See
 > [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
@@ -70,6 +72,21 @@ The control plane owns task lifecycle and safety.
 - **Scheduler** — serializes expensive sandbox work and enforces per-run quotas.
 - **Approval service** — records pending decisions, notifies the operator, and resumes
   or aborts work based on the response.
+
+#### 4.1.1 Implemented foundation (Phase 0)
+
+The following control-plane utilities exist in `src/mcai/` and are covered by tests:
+
+| Module | Responsibility |
+|---|---|
+| `mcai.config` | Typed settings, TOML + `MCAI_*` environment loading, validation, secret lookup/redaction. |
+| `mcai.logging` | JSON/text structured logging, context binding, secret redaction. |
+| `mcai.execution` | Deny-by-default command policy and a bounded, shell-free runner. |
+| `mcai.cli` | `version`, `config show/check`, and `run` commands. |
+
+The runner enforces an allowlist, a denylist that wins, timeouts with process-group
+kill, bounded output, working-directory confinement, and environment filtering. It is a
+guardrail, not a sandbox; container isolation remains required for real workloads.
 
 ### 4.2 Agent roles
 
@@ -266,7 +283,9 @@ For a terrain/biome request, criteria may include:
 | Containers | Docker with quotas and egress rules | Isolation and reproducibility |
 | Interface | Responsive PWA + chat bot | Mobile-first operation |
 
-These are starting points, not commitments. Decisions are recorded in
+These are starting points, not commitments. Phase 0 intentionally uses only the Python
+standard library (no runtime dependencies); FastAPI, Pydantic, and the database/queue
+choices remain proposed for later phases. Decisions are recorded in
 [`../AGENTS.md`](../AGENTS.md) §9.
 
 ## 7. Security and safety
@@ -282,6 +301,11 @@ These are starting points, not commitments. Decisions are recorded in
 - **Approval gates:** long builds, large downloads, new network destinations, and
   destructive file operations require explicit operator approval.
 - **Audit:** every tool invocation and approval is logged and attributable.
+
+Phase 0 implements the command-level subset: deny-by-default allowlisting, shell-free
+execution, timeouts, bounded output, working-directory confinement, environment
+filtering, and secret redaction in logs. Container isolation and egress control remain
+planned.
 
 ## 8. Observability
 

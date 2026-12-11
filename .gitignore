@@ -35,3 +35,11 @@ artifacts/
 .DS_Store
 .idea/
 .vscode/
+
+# Python packaging
+*.egg-info/
+dist/
+.pytest_cache/
+
+# Local configuration (keep config/mcai.example.toml tracked)
+config/mcai.toml

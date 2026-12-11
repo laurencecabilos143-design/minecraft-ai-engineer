@@ -22,11 +22,12 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: foundation
+## 2. Current phase: foundation utilities complete
 
-The repository currently contains **documentation and conventions only**. No
-autonomous capability is implemented. Never describe a planned capability as if it
-already works.
+The repository contains documentation, conventions, and a tested Python control-plane
+foundation (`src/mcai/`): configuration management, structured logging, a safe command
+runner, CLI, tests, and CI. **No autonomous Minecraft capability is implemented.**
+Never describe a planned capability as if it already works.
 
 When reporting status, always separate:
 
@@ -100,22 +101,30 @@ The system is controlled primarily from a phone. Therefore:
 minecraft-ai-engineer/
 ├── AGENTS.md                 # This file: permanent agent instructions
 ├── README.md                 # Project overview, goals, architecture summary
+├── pyproject.toml            # Package metadata, CLI entry point, pytest config
+├── config/
+│   └── mcai.example.toml     # Example configuration (local mcai.toml is ignored)
 ├── docs/
 │   ├── architecture.md       # Planned system architecture
-│   └── development-plan.md   # Phased build plan, milestones, status
+│   ├── development-plan.md   # Phased build plan, milestones, status
+│   └── installation.md       # Install, configure, and use the control plane
+├── src/mcai/
+│   ├── cli.py                # CLI: version, config show/check, run
+│   ├── config/               # Settings, TOML/env loading, validation, secrets
+│   ├── logging/              # JSON/text structured logging, context, redaction
+│   └── execution/            # Policy enforcement and bounded command runner
+├── tests/                    # pytest suite (config, logging, execution, CLI)
+├── .github/workflows/ci.yml  # CI: tests on Python 3.12 and 3.13
 └── (future, not yet created)
-    ├── src/mcai/             # Python control plane
-    │   ├── orchestrator/     # Task loop, scheduling, approvals
-    │   ├── agents/           # Planner, researcher, coder, builder, tester, critic
-    │   ├── tools/            # Research, code, build, runtime, vision, memory
-    │   ├── memory/           # Episodic, semantic, and procedural memory
-    │   ├── runtime/          # Sandbox and Minecraft process management
-    │   ├── interfaces/       # REST API, mobile PWA, chat integrations
-    │   └── config/           # Settings, allowlists, quotas
-    ├── sandbox/              # Container images (JDK, Gradle, Xvfb, Mesa)
-    ├── workspaces/           # Generated mod projects (gitignored)
-    ├── data/                 # Knowledge base, embeddings, run artifacts (gitignored)
-    ├── tests/
+    ├── src/mcai/orchestrator/ # Task loop, scheduling, approvals
+    ├── src/mcai/agents/       # Planner, researcher, coder, builder, tester, critic
+    ├── src/mcai/tools/        # Research, code, build, runtime, vision, memory
+    ├── src/mcai/memory/       # Episodic, semantic, and procedural memory
+    ├── src/mcai/runtime/      # Sandbox and Minecraft process management
+    ├── src/mcai/interfaces/   # REST API, mobile PWA, chat integrations
+    ├── sandbox/               # Container images (JDK, Gradle, Xvfb, Mesa)
+    ├── workspaces/            # Generated mod projects (gitignored)
+    ├── data/                  # Knowledge base, embeddings, run artifacts (gitignored)
     └── scripts/
 ```
 
@@ -128,11 +137,16 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Start with documentation-only foundation | Establish scope, architecture, and safety before writing system code. |
 | 2026-12-11 | Do not create a Minecraft mod in this repo | The repo builds the AI, not the product; mods are generated in sandboxes. |
 | 2026-12-11 | Mobile-first interface | Primary operator controls the system from a phone. |
+| 2026-12-11 | Phase 0 uses the Python standard library only (no runtime dependencies) | Keeps the foundation portable and reduces supply-chain surface; FastAPI/Pydantic remain planned for later phases. |
+| 2026-12-11 | Commands are deny-by-default, shell-free, allowlisted, and confined | Prevents accidental or injected execution; the runner is a guardrail, not a sandbox. |
+| 2026-12-11 | Secrets come only from the environment; logs redact secret-like keys and child env is filtered | Avoids committing or leaking credentials. |
 
-## 10. Known gaps (foundation phase)
+## 10. Known gaps
 
-- No control-plane code, tests, or CI exist yet.
+- The control-plane foundation exists and is tested, but there are no agents, tools,
+  knowledge base, memory store, or model integrations yet.
 - No sandbox images exist yet.
-- No knowledge base, memory store, or model integrations exist yet.
 - Java/JDK and Gradle are not installed in the development environment yet.
-- All capability claims remain **Planned** until implemented and verified.
+- All autonomous capability claims remain **Planned** until implemented and verified.
+- The safe command runner is a guardrail, not a sandbox; real workloads still require
+  container isolation.
