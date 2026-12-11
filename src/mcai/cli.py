@@ -16,6 +16,7 @@ from mcai.errors import (
     ExecutionError,
     ImprovementError,
     KnowledgeError,
+    MobileError,
     ProjectError,
     RuntimeFailure,
     VisionError,
@@ -32,6 +33,7 @@ from mcai.knowledge.cli import (
 from mcai.build.cli import handle_build, register_build_subparser
 from mcai.improve.cli import handle_improve, register_improve_subparser
 from mcai.logging import configure_logging
+from mcai.mobile.cli import handle_mobile, register_mobile_subparser
 from mcai.runtime.cli import handle_runtime, register_runtime_subparser
 from mcai.vision.cli import handle_vision, register_vision_subparser
 from mcai.project.cli import (
@@ -110,6 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_runtime_subparser(subparsers)
     register_vision_subparser(subparsers)
     register_improve_subparser(subparsers)
+    register_mobile_subparser(subparsers)
     return parser
 
 
@@ -201,6 +204,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.subcommand == "improve":
             configure_logging(settings)
             return handle_improve(args, settings)
+        if args.subcommand == "mobile":
+            configure_logging(settings)
+            return handle_mobile(args, settings)
     except (
         BuildError,
         ConfigError,
@@ -208,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         ExecutionError,
         ImprovementError,
         KnowledgeError,
+        MobileError,
         ProjectError,
         RuntimeFailure,
         VisionError,

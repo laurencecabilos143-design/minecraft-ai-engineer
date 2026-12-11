@@ -4,13 +4,14 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: Phase 7 bounded improvement-engine foundation implemented; end-to-end
+> **Status: Phase 8 mobile control interface foundation implemented; live end-to-end
 > validation pending.**
 > The system has a version-aware knowledge base with FTS5 plus hybrid vector retrieval,
 > deterministic `mcai research`, grounded `mcai ask`, a Phase 2 project/code layer, a
 > Phase 3 build layer, a Phase 4 container runtime layer, a Phase 5 screenshot-analysis
-> foundation, a Phase 6 host-execution/screenshot-capture foundation, and a Phase 7
-> bounded improvement-engine foundation. `mcai project inspect/index` detects
+> foundation, a Phase 6 host-execution/screenshot-capture foundation, a Phase 7 bounded
+> improvement-engine foundation, and a Phase 8 authenticated mobile-first control
+> interface (`mcai mobile serve`). `mcai project inspect/index` detects
 > Gradle/Java projects, Forge/NeoForge versions, dependencies, mod metadata, Java
 > symbols, and source relationships. `mcai code explain/search/diff/apply/rollback`
 > navigates source and applies path-confined, operator-approved edits with unified diffs
@@ -29,7 +30,12 @@ NeoForge mod loaders.
 > understanding, cited planning, LLM proposal generation, diff review, approval-gated
 > transactional edits with rollback, a bounded build/correction loop, screenshot
 > evaluation through the Phase 5/6 systems, and persistent experiment records under
-> `.mcai/improve/`.
+> `.mcai/improve/`. `mcai mobile serve` exposes an authenticated, mobile-first dashboard
+> over the existing services: task submission and polling, proposal diff review and
+> explicit approval/rejection, build/runtime monitoring, validated screenshot gallery,
+> and experiment history. It uses the Python standard library HTTP server, binds to
+> loopback by default, requires a token-backed session and CSRF protection, and offers
+> no shell, arbitrary filesystem, or Python-execution endpoint.
 >
 > **No fully autonomous Minecraft capability has been validated end-to-end.** The
 > Phase 7 engine is a bounded orchestration foundation: it requires explicit `--approve`
@@ -155,6 +161,13 @@ Implemented and tested:
   timeout, missing LLM/build/vision dependency, or an explicit approval requirement.
 - `mcai improve status/history/rollback` reads saved runs and experiment memory, and
   restores all backups from a recorded experiment only with `--approve`.
+- `mcai mobile serve` starts a responsive, authenticated dashboard for Android-sized
+  screens. It uses only the standard library HTTP server, binds to `127.0.0.1` by
+  default, authenticates with a token from an environment variable, uses HttpOnly
+  SameSite sessions plus a CSRF header for state changes, validates `Host`/`Origin`,
+  applies request-size and rate limits, and exposes no shell, arbitrary filesystem, or
+  Python-execution route. The UI polls task status without inventing percentages and
+  shows only validated runtime screenshots.
 - Phase 7 experiment memory stores the goal, project/loader/version, plan and proposal
   IDs, changed files, backups, build results, runtime/vision references, problems, and
   successful/unsuccessful approaches under `.mcai/improve/`. It redacts secret-like
@@ -166,13 +179,15 @@ Implemented and tested:
   and local files, with domain allowlists, caching, rate limits, and bounded downloads.
 - A real seed corpus of 52 sources → 52 documents → 677 chunks (retrieved 2026-12-11).
 - 677 offline local-hash vectors built locally (schema v2; the database is gitignored).
-- 442 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- 461 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
 **Not fully validated yet:** live validation of a neural embedding provider, automatic
 source discovery, tree-sitter parsing and a versioned Forge/NeoForge API catalog, live
 quality of the LLM code-generation path, a real end-to-end build/fix experiment, real
 Minecraft client or server execution, headless client automation, a live vision-model
-test, and the mobile interface. The Phase 7 loop and memory store exist and are tested
+test, and validation on a physical Android device over a real LAN. The mobile API and
+responsive UI are implemented and tested with local HTTP requests and fixture data, but
+they do not make the underlying Minecraft capabilities live. The Phase 7 loop and memory store exist and are tested
 with fake LLM/build components and source fixtures; they have not completed a terrain
 task on a real Forge/NeoForge mod in this environment. The `mcai code` commands remain
 operator-driven inspection/editing tools; the LLM proposal path is a separate,
@@ -264,6 +279,14 @@ mcai improve status --project /path/to/project
 mcai improve history --project /path/to/project
 mcai improve rollback --project /path/to/project \
   --run experiment-20261211T000000000000Z --approve
+
+# Mobile control: keep loopback, put the token in the environment, then open
+# http://127.0.0.1:8765/ in the phone browser. For USB, use
+# `adb reverse tcp:8765 tcp:8765` first.
+export MCAI_MOBILE_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+mcai mobile serve --project /path/to/project
+# Stop with Ctrl+C. LAN access is opt-in and still requires authentication:
+# mcai mobile serve --project /path/to/project --allow-lan --host 192.168.1.10
 ```
 
 `mcai improve` writes plans, proposals, runs, and experiment records under
@@ -403,7 +426,13 @@ Key planned components:
 - **Memory** — Phase 7 stores JSON/Markdown experiment records under
   `.mcai/improve/experiments/` and surfaces similar goals in later plans. Episodic,
   semantic, and procedural memory with hybrid retrieval remain planned.
-- **Mobile interface** — concise status, approve/reject actions, and push notifications.
+- **Mobile control interface (Phase 8 foundation)** — a responsive, mobile-first
+  dashboard served by `mcai mobile serve`. It reads the existing project, build,
+  runtime, vision, and improvement services; runs submitted tasks on one background
+  worker; polls status without inventing progress percentages; shows proposal diffs and
+  requires explicit approval/rejection; and displays only validated runtime screenshots.
+  It is loopback-first, token-authenticated, CSRF-protected, and has no shell or
+  arbitrary filesystem endpoint. Push notifications and a chat bot remain planned.
 
 See [`docs/architecture.md`](docs/architecture.md) for the detailed design.
 
@@ -431,7 +460,8 @@ minecraft-ai-engineer/
 │   ├── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
 │   ├── runtime/              # Java/launch inspection, container/host execution, screenshots, evidence, CLI
 │   ├── vision/               # Image validation, provider interface, scene reports, vision CLI
-│   └── improve/              # Phase 7 planning, proposals, bounded loop, visual evaluation, memory, CLI
+│   ├── improve/              # Phase 7 planning, proposals, bounded loop, visual evaluation, memory, CLI
+│   └── mobile/               # Phase 8 authenticated HTTP API, task queue, sessions, static mobile UI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -464,7 +494,7 @@ minecraft-ai-engineer/
 | 5 | Vision analysis and terrain diagnosis | In progress (screenshot inspection/analyze/compare/report foundation; live model and deterministic terrain metrics planned) |
 | 6 | Real Minecraft execution and screenshot capture | In progress (approval-gated host backend and X11/F2 capture foundation; real client and live screenshot not verified here) |
 | 7 | Bounded experiment loop and experiment memory | In progress (plan/review/apply/run/status/history/rollback foundation; no live end-to-end terrain run) |
-| 8 | Mobile control surface and hardening | Planned |
+| 8 | Mobile control surface and hardening | Implemented foundation (authenticated API + responsive UI; physical-device/LAN validation and push notifications pending) |
 
 Detailed deliverables, acceptance criteria, and risks are in
 [`docs/development-plan.md`](docs/development-plan.md).
@@ -489,13 +519,42 @@ Detailed deliverables, acceptance criteria, and risks are in
 
 ## Mobile control
 
-The primary operator uses a mobile phone. The planned interface is a responsive web
-app (installable as a PWA) plus an optional chat-bot integration. It provides:
+The primary operator uses an Android phone. Phase 8 provides a responsive web dashboard
+served locally by `mcai mobile serve`:
 
-- Start/cancel jobs and watch progress.
-- Approve or reject expensive, destructive, or long-running steps.
-- Review diffs, build logs, and screenshots in a compact view.
-- Receive push notifications on completion, failure, or required decisions.
+```bash
+export MCAI_MOBILE_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+mcai mobile serve --project /path/to/trusted-mod-project
+```
+
+Open `http://127.0.0.1:8765/` on the computer, or use `adb reverse tcp:8765 tcp:8765`
+and open the same address on a USB-connected phone. LAN access is disabled by default.
+To opt in, use `--allow-lan --host <specific-lan-ip>`, add the exact browser origin to
+`mobile.allowed_origins`, and keep the token private. The server does not provide TLS;
+use a trusted reverse proxy if HTTPS is required, and set `mobile.secure_cookie = true`
+only behind HTTPS.
+
+The interface is plain HTML, CSS, and JavaScript with no CDN or third-party runtime
+dependencies. Use a current Android Chrome or WebView build; the UI relies on standard
+`fetch`, CSS grid, and same-origin cookies.
+
+The interface provides:
+
+- Project, repository, branch/commit, latest-run, build, runtime, and test-status cards.
+- Task submission for inspect, improve, and explicitly approved build tasks.
+- Queued/running/completed/failed/blocked task monitoring with backend error text.
+- Proposal list and unified-diff review with explicit approve/reject actions.
+- Build diagnostics/log tails, runtime evidence, and Phase 5 vision reports.
+- A gallery of validated runtime screenshots only, with capture timestamps and runtime
+  provenance.
+- Phase 7 experiment history with outcome and verification labels.
+
+Security is enforced by the server, not only the UI: loopback-first binding, a token
+read from `MCAI_MOBILE_TOKEN`, HttpOnly/SameSite sessions, CSRF headers on state
+changes, exact `Host`/`Origin` validation, request-size limits, per-client rate limits,
+secret redaction, path-confined reads, and no shell/filesystem/Python-execution
+endpoint. Task execution is in-memory and single-worker; all task records are lost on
+restart. Push notifications and a chat-bot integration remain planned.
 
 ## Safety
 

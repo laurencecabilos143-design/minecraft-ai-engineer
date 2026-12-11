@@ -22,7 +22,7 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: bounded improvement engine (Phase 7)
+## 2. Current phase: mobile control interface foundation (Phase 8)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
 a version-aware knowledge/research system (`src/mcai/knowledge/`), grounded answer
@@ -30,8 +30,9 @@ generation (`src/mcai/llm/`), a Phase 2 code-intelligence foundation
 (`src/mcai/project/`), a Phase 3 safe-build foundation (`src/mcai/build/`), a
 Phase 4 container runtime foundation (`src/mcai/runtime/`), a Phase 5
 vision-analysis foundation (`src/mcai/vision/`), a Phase 6 host-execution and
-screenshot-capture foundation (`src/mcai/runtime/host.py`, `screenshots.py`), and a
-Phase 7 bounded improvement-engine foundation (`src/mcai/improve/`). The
+screenshot-capture foundation (`src/mcai/runtime/host.py`, `screenshots.py`), a
+Phase 7 bounded improvement-engine foundation (`src/mcai/improve/`), and a
+Phase 8 mobile control interface (`src/mcai/mobile/`). The
 code layer detects Gradle/Java projects, reads Forge/NeoForge versions and dependencies,
 parses Java structure without a compiler, indexes symbols and relationships,
 explains/search targets, and applies path-confined edits with unified diffs, backups,
@@ -59,6 +60,20 @@ has only been exercised with fake LLM/build components and source fixtures. Ther
 live end-to-end terrain experiment, no proven live code-generation quality, and no live
 vision-model validation. Never describe the system as fully autonomous or as having
 compiled/launched a real mod here.
+
+Phase 8 adds `src/mcai/mobile/`, a standard-library HTTP control surface for the existing
+services. `mcai mobile serve` binds to loopback by default, requires a token read from
+`mobile.auth_token_env` (default `MCAI_MOBILE_TOKEN`), creates server-side sessions with
+HttpOnly/SameSite cookies, requires a CSRF header for state-changing requests, validates
+exact `Host`/`Origin`, applies body-size and per-client rate limits, and serves a
+responsive mobile-first UI from package data. It exposes typed endpoints for dashboard,
+tasks, proposals, builds, runtime evidence, screenshots, and experiment history. It does
+not expose a shell, arbitrary filesystem browser, or Python execution. Proposal approval
+is an explicit operator action and still uses the Phase 7 reviewed-proposal path; builds
+require explicit approval. Task records are in-memory and single-worker, so all task
+records are lost on restart. The mobile layer has been tested with local HTTP
+requests, fixture projects, and synthetic screenshots; it has not been validated on a
+physical Android device, over a real LAN, or against a real Minecraft runtime.
 
 The build layer detects Java/JDK and Gradle wrapper versions, checks Forge 1.20.1 and
 NeoForge 1.21.1 Java requirements, reports missing loader dependencies, runs only an
@@ -158,10 +173,16 @@ Keep the status table in [`docs/development-plan.md`](docs/development-plan.md) 
   and what is still untested.
 - **Mobile-first communication.** The primary operator uses a phone. Status updates
   must be short, structured, and actionable (see §7).
+- **The mobile server is not a remote shell.** Never add endpoints that accept arbitrary
+  commands, paths, Python, or file content for execution. Keep bindings loopback by
+  default, keep authentication mandatory, and keep proposal/build approvals explicit.
 
 ## 4. Repository conventions
 
 - **Control plane language:** Python 3.12+ (implemented; standard library only so far).
+- **Mobile control:** standard-library `http.server`, server-rendered static HTML/CSS/JS
+  with no CDN or third-party runtime dependency, typed JSON API, and package data under
+  `src/mcai/mobile/static/`.
 - **Generated mods:** Java (Forge / NeoForge), built with Gradle.
 - **Documentation:** Markdown in `docs/`, linked from `README.md`.
 - **Diagrams:** Mermaid fenced code blocks.
@@ -187,6 +208,15 @@ not claim production-safe isolation or actual gameplay. Egress control beyond
 `--network none` and image supply-chain hardening remain planned. Do not run arbitrary
 third-party Gradle build scripts from an untrusted source.
 
+- The mobile server is loopback-first. A non-loopback bind requires
+  `mobile.allow_lan = true` (or `mcai mobile serve --allow-lan`), and a wildcard bind
+  additionally requires exact `mobile.allowed_origins`. Authentication is always
+  required; LAN mode is not an unauthenticated mode. The server does not terminate TLS;
+  `secure_cookie` only marks cookies and must be used behind HTTPS.
+- State-changing mobile requests require a valid session plus `X-CSRF-Token`; the server
+  validates `Host` and `Origin`, applies request-body and rate limits, and redacts
+  secret-like values. Keep all reads confined to the selected project and runtime
+  directories.
 - Network egress is allowlisted (Maven Central, NeoForged/Mojang artifact hosts,
   GitHub, documentation sites). No open internet from build/runtime containers.
 - Every run has CPU, memory, disk, and wall-clock quotas. Runaway processes are killed.
@@ -207,13 +237,20 @@ third-party Gradle build scripts from an untrusted source.
 
 ## 7. Mobile-first operator experience
 
-The system is controlled primarily from a phone. Therefore:
+The system is controlled primarily from an Android phone. Therefore:
 
-- Prefer chat-style interaction with concise summaries over long logs.
+- Prefer concise, structured summaries over long logs.
 - Every long task returns: status, what changed, what was verified, next action.
 - Expensive or destructive steps surface an **approve / reject** action.
-- Notifications are pushed on completion, failure, and required decisions.
-- All commands must be reachable without a desktop (responsive web UI or chat bot).
+- The Phase 8 dashboard is touch-first: 48px targets, bottom navigation, safe-area
+  padding, no hover-only controls, no CDN fonts/scripts, and status labels that
+  distinguish measured evidence from estimates.
+- Never invent progress percentages; the backend reports queued/running/finished states
+  and the UI polls them.
+- Push notifications and chat-bot delivery remain planned; the current interface polls
+  while open.
+- All core commands must remain reachable without a desktop through the responsive web
+  UI, with the CLI as the fallback.
 
 ## 8. Directory map
 
@@ -229,7 +266,7 @@ minecraft-ai-engineer/
 │   ├── development-plan.md   # Phased build plan, milestones, status
 │   └── installation.md       # Install, configure, and use the control plane
 ├── src/mcai/
-│   ├── cli.py                # CLI: version, config, run, knowledge, research, ask, project, code, build, runtime, vision, improve
+│   ├── cli.py                # CLI: version, config, run, knowledge, research, ask, project, code, build, runtime, vision, improve, mobile
 │   ├── config/               # Settings, TOML/env loading, validation, secrets
 │   ├── logging/              # JSON/text structured logging, context, redaction
 │   ├── execution/            # Policy enforcement and bounded command runner
@@ -239,7 +276,8 @@ minecraft-ai-engineer/
 │   ├── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
 │   ├── runtime/              # Java/launch inspection, container/host execution, screenshots, evidence, CLI
 │   ├── vision/               # Image validation, provider interface, scene reports, vision CLI
-│   └── improve/              # Planning, proposal review/apply, bounded loop, visual evaluation, memory, CLI
+│   ├── improve/              # Planning, proposal review/apply, bounded loop, visual evaluation, memory, CLI
+│   └── mobile/               # Phase 8 HTTP API, auth/sessions, task queue, service integration, static UI, CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -249,7 +287,7 @@ minecraft-ai-engineer/
     ├── src/mcai/agents/       # Planner, researcher, coder, builder, tester, critic
     ├── src/mcai/tools/        # Research, code, build, runtime, vision, memory
     ├── src/mcai/memory/       # Episodic, semantic, and procedural memory
-    ├── src/mcai/interfaces/   # REST API, mobile PWA, chat integrations
+    ├── src/mcai/interfaces/   # Push notifications, PWA install support, chat integrations
     ├── sandbox/               # Container images (JDK, Gradle, Xvfb, Mesa)
     ├── workspaces/            # Generated mod projects (gitignored)
     └── scripts/
@@ -309,13 +347,19 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Build success in the loop requires the existing `BuildService` success result | A loop must not infer success from an exit code or model claim; only Gradle's `BUILD SUCCESSFUL` marker counts. |
 | 2026-12-11 | Visual evaluation in Phase 7 consumes existing Phase 6 screenshots; it does not launch Minecraft itself | Keeps runtime isolation and approval boundaries in one place and avoids an implicit host launch from an improvement run. |
 | 2026-12-11 | Experiment memory is local JSON/Markdown under `.mcai/improve/` with secret-like value redaction | Gives the loop durable, inspectable history now without claiming a full episodic/semantic/procedural memory service. |
+| 2026-12-11 | Phase 8 uses the standard-library `http.server` and static HTML/CSS/JS instead of adding a web framework | Keeps installation dependency-free, reduces supply-chain surface, and still provides typed JSON, sessions, CSRF, and a mobile-first UI. |
+| 2026-12-11 | Mobile authentication uses a server-side session cookie plus a CSRF header; the access token is read only from an environment variable | Avoids putting a bearer token in browser storage or URLs, and prevents cross-site state changes. |
+| 2026-12-11 | Mobile tasks run on one background worker; task records are in-memory | Keeps long work off HTTP request threads without claiming a durable job queue; all task records are intentionally documented as lost on restart. |
+| 2026-12-11 | Mobile proposal approval calls the Phase 7 reviewed-proposal apply path and records a local decision; it never auto-approves | Preserves the existing source-write boundary and makes the operator decision auditable. |
+| 2026-12-11 | Screenshot gallery revalidates PNG/JPEG files with the Phase 5 header validator and confines paths to runtime evidence | Prevents placeholder or arbitrary files from being presented as captured Minecraft screenshots. |
 
 ## 10. Known gaps
 
 - The control-plane foundation, Phase 1b/1c/1d knowledge/research system, Phase 2
   code-intelligence foundation, Phase 3 safe-build foundation, Phase 4/6 runtime
-  foundations, Phase 5 vision foundation, and Phase 7 bounded improvement-engine
-  foundation exist and are tested (442 tests at the Phase 7 commit).
+  foundations, Phase 5 vision foundation, Phase 7 bounded improvement-engine
+  foundation, and Phase 8 mobile control interface exist and are tested (461 tests at
+  the Phase 8 commit).
 - Official Forge/NeoForge docs have no dedicated "create a custom biome" tutorial.
   Custom-biome answers combine the wiki biome JSON schema with loader registry/datagen
   docs and must state that gap rather than imply a complete official recipe.
@@ -343,6 +387,18 @@ Append dated decisions here so future agents understand *why* things are the way
 - Phase 7 experiment memory is a local JSON/Markdown store, not the planned episodic/
   semantic/procedural memory service. It records outcomes and surfaces similar goals,
   but does not learn or rank reusable playbooks automatically.
+- Phase 8 task records are in-memory and single-worker. All task records are lost when
+  the server stops; proposal decisions are persisted under `.mcai/mobile/` but task
+  history is not. A durable job queue remains planned.
+- Phase 8 was tested with local HTTP requests, fixture projects, and synthetic PNGs.
+  It has not been validated on a physical Android device, over a real LAN, behind a
+  reverse proxy, or against a real Minecraft runtime. Push notifications and a chat bot
+  are not implemented.
+- The mobile server does not terminate TLS. `mobile.secure_cookie` only marks cookies;
+  use a trusted HTTPS reverse proxy before exposing any non-loopback listener.
+- Mobile approval applies a reviewed Phase 7 proposal, but the mobile server does not
+  add a new code-generation or build capability. It can only exercise what the existing
+  services can actually do in the current environment.
 - No automatic source discovery, live client automation, live vision-model validation,
   or autonomous model integration yet.
 - The default runtime container path has not launched a real container here: Docker

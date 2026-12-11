@@ -15,6 +15,7 @@ from .models import (
     ImprovementSettings,
     KnowledgeSettings,
     LLMSettings,
+    MobileSettings,
     RuntimeSettings,
     VisionSettings,
     Settings,
@@ -26,7 +27,7 @@ DEFAULT_CONFIG_RELATIVE_PATH = Path("config") / "mcai.toml"
 _TOP_LEVEL_KEYS = frozenset(
     {
         "environment", "log_level", "log_format", "execution", "knowledge",
-        "embeddings", "llm", "vision", "runtime", "improve",
+        "embeddings", "llm", "vision", "runtime", "improve", "mobile",
     }
 )
 _EXECUTION_KEYS = frozenset(
@@ -119,6 +120,25 @@ _IMPROVE_KEYS = frozenset(
         "experiment_root",
     }
 )
+_MOBILE_KEYS = frozenset(
+    {
+        "host",
+        "port",
+        "allow_lan",
+        "allowed_origins",
+        "auth_token_env",
+        "session_ttl_seconds",
+        "secure_cookie",
+        "request_body_limit",
+        "rate_limit_per_minute",
+        "login_rate_limit_per_minute",
+        "max_queued_tasks",
+        "task_history_limit",
+        "task_timeout_seconds",
+        "project_root",
+        "state_root",
+    }
+)
 _KNOWLEDGE_KEYS = frozenset(
     {
         "database_path",
@@ -201,6 +221,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     vision = _section(result, "vision")
     runtime = _section(result, "runtime")
     improve = _section(result, "improve")
+    mobile = _section(result, "mobile")
 
     for env_name, key in (
         ("MCAI_ENVIRONMENT", "environment"),
@@ -505,6 +526,65 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
             "MCAI_IMPROVE_EXPERIMENT_ROOT", env["MCAI_IMPROVE_EXPERIMENT_ROOT"]
         )
 
+    if "MCAI_MOBILE_HOST" in env:
+        mobile["host"] = _require_non_empty(
+            "MCAI_MOBILE_HOST", env["MCAI_MOBILE_HOST"]
+        )
+    if "MCAI_MOBILE_PORT" in env:
+        mobile["port"] = _parse_int("MCAI_MOBILE_PORT", env["MCAI_MOBILE_PORT"])
+    if "MCAI_MOBILE_ALLOW_LAN" in env:
+        mobile["allow_lan"] = _parse_bool(
+            "MCAI_MOBILE_ALLOW_LAN", env["MCAI_MOBILE_ALLOW_LAN"]
+        )
+    if "MCAI_MOBILE_ALLOWED_ORIGINS" in env:
+        mobile["allowed_origins"] = _split_csv(
+            env["MCAI_MOBILE_ALLOWED_ORIGINS"]
+        )
+    if "MCAI_MOBILE_AUTH_TOKEN_ENV" in env:
+        mobile["auth_token_env"] = _require_non_empty(
+            "MCAI_MOBILE_AUTH_TOKEN_ENV", env["MCAI_MOBILE_AUTH_TOKEN_ENV"]
+        )
+    if "MCAI_MOBILE_SESSION_TTL" in env:
+        mobile["session_ttl_seconds"] = _parse_int(
+            "MCAI_MOBILE_SESSION_TTL", env["MCAI_MOBILE_SESSION_TTL"]
+        )
+    if "MCAI_MOBILE_SECURE_COOKIE" in env:
+        mobile["secure_cookie"] = _parse_bool(
+            "MCAI_MOBILE_SECURE_COOKIE", env["MCAI_MOBILE_SECURE_COOKIE"]
+        )
+    if "MCAI_MOBILE_BODY_LIMIT" in env:
+        mobile["request_body_limit"] = _parse_int(
+            "MCAI_MOBILE_BODY_LIMIT", env["MCAI_MOBILE_BODY_LIMIT"]
+        )
+    if "MCAI_MOBILE_RATE_LIMIT" in env:
+        mobile["rate_limit_per_minute"] = _parse_int(
+            "MCAI_MOBILE_RATE_LIMIT", env["MCAI_MOBILE_RATE_LIMIT"]
+        )
+    if "MCAI_MOBILE_LOGIN_RATE_LIMIT" in env:
+        mobile["login_rate_limit_per_minute"] = _parse_int(
+            "MCAI_MOBILE_LOGIN_RATE_LIMIT", env["MCAI_MOBILE_LOGIN_RATE_LIMIT"]
+        )
+    if "MCAI_MOBILE_MAX_QUEUED_TASKS" in env:
+        mobile["max_queued_tasks"] = _parse_int(
+            "MCAI_MOBILE_MAX_QUEUED_TASKS", env["MCAI_MOBILE_MAX_QUEUED_TASKS"]
+        )
+    if "MCAI_MOBILE_TASK_HISTORY_LIMIT" in env:
+        mobile["task_history_limit"] = _parse_int(
+            "MCAI_MOBILE_TASK_HISTORY_LIMIT", env["MCAI_MOBILE_TASK_HISTORY_LIMIT"]
+        )
+    if "MCAI_MOBILE_TASK_TIMEOUT" in env:
+        mobile["task_timeout_seconds"] = _parse_float(
+            "MCAI_MOBILE_TASK_TIMEOUT", env["MCAI_MOBILE_TASK_TIMEOUT"]
+        )
+    if "MCAI_MOBILE_PROJECT_ROOT" in env:
+        mobile["project_root"] = _require_non_empty(
+            "MCAI_MOBILE_PROJECT_ROOT", env["MCAI_MOBILE_PROJECT_ROOT"]
+        )
+    if "MCAI_MOBILE_STATE_ROOT" in env:
+        mobile["state_root"] = _require_non_empty(
+            "MCAI_MOBILE_STATE_ROOT", env["MCAI_MOBILE_STATE_ROOT"]
+        )
+
     result["execution"] = execution
     result["runtime"] = runtime
     result["knowledge"] = knowledge
@@ -512,6 +592,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     result["llm"] = llm
     result["vision"] = vision
     result["improve"] = improve
+    result["mobile"] = mobile
     return result
 
 
@@ -568,6 +649,13 @@ def _build_settings(data: dict[str, Any]) -> Settings:
     if unknown_improve:
         raise ConfigError(
             "unknown improve config keys: " + ", ".join(sorted(unknown_improve))
+        )
+
+    mobile_raw = _section(data, "mobile")
+    unknown_mobile = set(mobile_raw) - _MOBILE_KEYS
+    if unknown_mobile:
+        raise ConfigError(
+            "unknown mobile config keys: " + ", ".join(sorted(unknown_mobile))
         )
 
     execution = ExecutionPolicy(
@@ -833,6 +921,54 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         ),
     )
 
+    mobile = MobileSettings(
+        host=_as_str(mobile_raw.get("host", "127.0.0.1"), "mobile.host"),
+        port=_as_int(mobile_raw.get("port", 8765), "mobile.port"),
+        allow_lan=_as_bool(mobile_raw.get("allow_lan", False), "mobile.allow_lan"),
+        allowed_origins=_as_str_tuple(
+            mobile_raw.get("allowed_origins", ()), "mobile.allowed_origins"
+        ),
+        auth_token_env=_as_str(
+            mobile_raw.get("auth_token_env", "MCAI_MOBILE_TOKEN"),
+            "mobile.auth_token_env",
+        ),
+        session_ttl_seconds=_as_int(
+            mobile_raw.get("session_ttl_seconds", 3600),
+            "mobile.session_ttl_seconds",
+        ),
+        secure_cookie=_as_bool(
+            mobile_raw.get("secure_cookie", False), "mobile.secure_cookie"
+        ),
+        request_body_limit=_as_int(
+            mobile_raw.get("request_body_limit", 65_536),
+            "mobile.request_body_limit",
+        ),
+        rate_limit_per_minute=_as_int(
+            mobile_raw.get("rate_limit_per_minute", 120),
+            "mobile.rate_limit_per_minute",
+        ),
+        login_rate_limit_per_minute=_as_int(
+            mobile_raw.get("login_rate_limit_per_minute", 10),
+            "mobile.login_rate_limit_per_minute",
+        ),
+        max_queued_tasks=_as_int(
+            mobile_raw.get("max_queued_tasks", 20), "mobile.max_queued_tasks"
+        ),
+        task_history_limit=_as_int(
+            mobile_raw.get("task_history_limit", 50), "mobile.task_history_limit"
+        ),
+        task_timeout_seconds=_as_float(
+            mobile_raw.get("task_timeout_seconds", 1800.0),
+            "mobile.task_timeout_seconds",
+        ),
+        project_root=_as_path(
+            mobile_raw.get("project_root", "."), "mobile.project_root"
+        ),
+        state_root=_as_path(
+            mobile_raw.get("state_root", ".mcai/mobile"), "mobile.state_root"
+        ),
+    )
+
     return Settings(
         environment=_as_str(data.get("environment", "development"), "environment"),
         log_level=_as_str(data.get("log_level", "INFO"), "log_level"),
@@ -844,6 +980,7 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         vision=vision,
         runtime=runtime,
         improve=improve,
+        mobile=mobile,
     )
 
 

@@ -1,6 +1,6 @@
 # Development Plan
 
-> **Status: Phase 7 bounded improvement-engine foundation implemented; live end-to-end
+> **Status: Phase 8 mobile control interface foundation implemented; live end-to-end
 > validation pending.** The control plane,
 > version-aware knowledge base, replaceable embedding providers, hybrid retrieval,
 > query-aware ranking, cited `mcai research`, grounded `mcai ask`, a project/code layer,
@@ -25,7 +25,13 @@
 > cited planning, LLM proposal generation, path-scoped review with diffs and base hashes,
 > approval-gated transactional edits with backups and rollback, a bounded
 > build/correction loop, optional evaluation of existing Phase 6 screenshots through
-> Phase 5, and local JSON/Markdown experiment memory.
+> Phase 5, and local JSON/Markdown experiment memory. Phase 8 adds
+> `mcai mobile serve`: an authenticated, loopback-first, standard-library HTTP API and
+> responsive mobile dashboard with token login, server-side sessions, CSRF protection,
+> `Host`/`Origin` validation, request-size and rate limits, task submission/polling,
+> proposal diff review and explicit approval/rejection, build/runtime/vision views,
+> a validated screenshot gallery, experiment history, and static assets served from
+> package data.
 >
 > The parser is navigation-grade, not tree-sitter or a compiler front end. The build
 > layer is a host-runner foundation, not a container sandbox; JDK/Gradle are absent here,
@@ -70,7 +76,7 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `442 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `461 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
@@ -131,10 +137,12 @@ The system is operated primarily from a mobile phone.
 | Autonomy | Experiment loop with budgets | In progress (bounded CLI foundation) | `mcai improve run`; no live end-to-end run |
 | Memory | Episodic experiment records | Implemented (local JSON/Markdown) | `src/mcai/improve/repository.py`, `tests/test_improve_loop.py` |
 | Memory | Semantic / procedural memory with outcome-weighted retrieval | Planned | — |
-| Interface | REST API + job queue | Planned | — |
-| Interface | Mobile PWA and approvals | Planned | — |
+| Interface | Authenticated REST API + bounded task queue | Implemented (in-memory single worker) | `src/mcai/mobile/`, `tests/test_mobile.py` |
+| Interface | Responsive mobile dashboard and proposal approvals | Implemented (fixture/local HTTP tested) | `src/mcai/mobile/static/`, `routes.py`, `tests/test_mobile.py` |
 | Interface | Push notifications / chat bot | Planned | — |
-| Hardening | Security, quotas, observability | Planned | — |
+| Interface | Durable job queue and restart recovery | Planned | Current task records are in-memory |
+| Hardening | Loopback default, token auth, CSRF, origin/host checks, body/rate limits, redaction | Implemented foundation; physical-device, LAN, and TLS validation pending | `src/mcai/mobile/auth.py`, `security.py`, `tests/test_mobile.py` |
+| Hardening | TLS termination, physical-device/LAN validation, observability | Planned / unverified | Server does not terminate TLS; tests use local HTTP and synthetic images |
 
 ## 4. Phases
 
@@ -626,25 +634,60 @@ Risks: cost, loops, regressions, unvalidated LLM output. Mitigation: bounded ite
 overall timeout, explicit approval, path/size/base-hash validation, transactional
 rollback, and honest `blocked`/`failed` outcomes instead of fabricated success.
 
-### Phase 8 — Mobile control surface and hardening
+### Phase 8 — Mobile control surface and hardening (foundation implemented; hardening pending)
 
-**Goal:** make the system safe and usable from a phone.
+**Goal:** make the existing system usable and safe from an Android phone without
+duplicating business logic or weakening approval boundaries.
 
-Deliverables:
-- REST API with async jobs and progress streaming.
-- Responsive PWA: start/cancel, status, diffs, logs, screenshots.
-- Approve/reject gates for expensive or destructive actions.
-- Push notifications and optional chat-bot integration.
-- Security hardening: egress allowlist, quotas, secrets handling, audit log.
-- Observability: traces, metrics, cost accounting.
+Implemented foundation:
+- `mcai mobile serve --project ...` starts a standard-library `ThreadingHTTPServer`.
+  Loopback is the default; `--allow-lan` plus a specific `--host` is required for LAN,
+  and a wildcard bind additionally requires exact `mobile.allowed_origins`.
+- Token login reads only the configured environment variable. Login creates a
+  server-side session with an HttpOnly/SameSite=Strict cookie; state-changing requests
+  require `X-CSRF-Token`; logout invalidates the session.
+- `Host` and `Origin` are validated exactly; request bodies are size-limited; JSON
+  content type is required; per-client request and login rate limits apply.
+- Typed routes expose dashboard, tasks, proposals, builds, runtime evidence, validated
+  screenshots, and experiment history. There is no shell, arbitrary filesystem, or
+  Python-execution endpoint.
+- Task submission covers inspect, improve, and explicitly approved build tasks. A
+  bounded single worker runs tasks off the HTTP request thread; the UI polls
+  queued/running/completed/failed/blocked states and does not invent percentages.
+- Proposal review shows unified diffs and requires explicit approve/reject. Approval
+  calls the Phase 7 reviewed-proposal apply path and records a decision under
+  `.mcai/mobile/`.
+- The responsive static UI uses large touch targets, bottom navigation, safe-area
+  padding, no CDN, and no external font or script dependency.
+- Screenshot thumbnails and full images come only from validated runtime evidence; the
+  Phase 5 header validator is reapplied. Build logs are read only under the build runs
+  root and are redacted.
+
+Planned beyond this foundation:
+- A durable job queue with restart recovery, cancellation, and progress streaming.
+- Push notifications and a chat-bot integration.
+- TLS termination or a documented reverse-proxy deployment with `secure_cookie`.
+- Physical Android/LAN validation, reverse-proxy hardening, audit-log persistence,
+  metrics/tracing, and cost accounting.
+- The underlying live build/runtime/vision capabilities still need real end-to-end
+  validation; the mobile interface cannot make them live by itself.
 
 Acceptance criteria:
-- A full task can be started, monitored, approved, and reviewed from a phone.
-- High-impact actions cannot run without approval.
-- Every action is logged and attributable.
+- A task can be started, monitored, and reviewed through the mobile API/UI.
+  **Implemented and tested with local HTTP requests and fixture projects.**
+- High-impact actions cannot run without authentication, CSRF, and explicit approval.
+  **Implemented and tested.**
+- The server cannot be used as a shell or arbitrary file browser. **Implemented by
+  route design; no such endpoint exists.**
+- A full task is started, monitored, approved, and reviewed from a physical phone over a
+  real LAN. **Not verified:** no physical-device/LAN test in this environment.
+- Every action is durably logged and attributable. **Partial:** proposal decisions are
+  persisted; task history is in-memory; no durable audit log yet.
 
-Risks: mobile UX complexity, notification reliability. Mitigation: progressive
-disclosure, concise summaries, durable job state.
+Risks: mobile UX complexity, notification reliability, accidental LAN exposure, and
+in-memory task loss. Mitigation: loopback default, mandatory auth/CSRF, explicit LAN
+opt-in, exact origin checks, bounded queues, concise status, and documented restart
+limitations.
 
 ## 5. Milestones
 
@@ -657,7 +700,7 @@ disclosure, concise summaries, durable job state.
 | **M4 — Runtime evidence** | Headless world launches and screenshots are captured. |
 | **M5 — Terrain diagnosis** | Injected defects are detected and explained. |
 | **M6 — Autonomous loop** | End-to-end terrain task completes within budget and is remembered. **In progress:** bounded plan/edit/build/evaluate/memory foundation exists; no real end-to-end run. |
-| **M7 — Mobile product** | Full control and approval from a phone, with hardening. |
+| **M7 — Mobile product** | Full control and approval from a phone, with hardening. **In progress:** authenticated API, responsive UI, task polling, diff review, approvals, and screenshot gallery exist; physical-device/LAN validation, durable jobs, push notifications, and TLS deployment remain. |
 
 ## 6. Dependencies and environment
 
@@ -671,17 +714,22 @@ disclosure, concise summaries, durable job state.
 - **External access:** artifact hosts and documentation sites via an allowlisted proxy.
 
 Current environment gaps: no JDK or Gradle installed; no sandbox images; no
-PostgreSQL/queue; no live model integration (only fake transports). The Phase 3 build
-commands and Phase 7 loop are tested with controlled fake wrappers and have not compiled
-a real mod here. A local SQLite knowledge database exists and is gitignored; the curated
-catalog and provenance manifest are committed. The Phase 0, Phase 1, Phase 2, and Phase 7
-planning/memory utilities do not depend on the missing services.
+PostgreSQL/durable queue; no live model integration (only fake transports); no physical
+Android device or real LAN test; no TLS terminator. The Phase 3 build commands and
+Phase 7 loop are tested with controlled fake wrappers and have not compiled a real mod
+here. A local SQLite knowledge database exists and is gitignored; the curated catalog and
+provenance manifest are committed. The Phase 0, Phase 1, Phase 2, Phase 7, and Phase 8
+mobile/planning/memory utilities do not depend on the missing services, except that the
+mobile task queue is in-memory by design.
 
 ## 7. Testing strategy
 
 - **Unit tests** for parsers, diagnostics, build environment checks, task restrictions,
-  build reports, improvement planning/proposals/loop boundaries, memory retrieval, and
-  quota logic.
+  build reports, improvement planning/proposals/loop boundaries, memory retrieval,
+  mobile auth/CSRF/rate limits, route validation, and quota logic.
+- **Mobile integration tests** that start the real HTTP server on an ephemeral loopback
+  port, log in, submit tasks, poll status, review proposals, fetch build/runtime data,
+  and retrieve validated screenshots from fixture runtime evidence.
 - **Integration tests** that build a template mod in a container.
 - **Runtime tests** that generate a fixed-seed world and assert on world data.
 - **Visual regression tests** comparing screenshots against baselines.

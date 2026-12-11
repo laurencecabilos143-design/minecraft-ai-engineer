@@ -1,6 +1,6 @@
 # Installation and Usage
 
-> **Scope:** Phase 7 bounded improvement-engine foundation. The control plane
+> **Scope:** Phase 8 mobile control interface foundation. The control plane
 > provides configuration, structured logging, safe command execution, a version-aware
 > knowledge base with FTS5 + hybrid vector retrieval, cited `mcai research`, grounded
 > `mcai ask`, project/code inspection and safe editing, safe Gradle build
@@ -23,14 +23,21 @@
 > plan/review/apply/run/status/history/rollback` adds project understanding, cited
 > planning, LLM proposal generation, path-scoped review, approval-gated transactional
 > edits with rollback, a bounded build/correction loop, optional runtime screenshot
-> evaluation, and local experiment records under `.mcai/improve/`. The default vector
+> evaluation, and local experiment records under `.mcai/improve/`. `mcai mobile serve`
+> adds a loopback-first, token-authenticated HTTP API and responsive mobile dashboard
+> with CSRF protection, rate/body limits, task submission/polling, proposal diff review
+> and explicit approval, build/runtime/vision views, a validated screenshot gallery, and
+> experiment history. The default vector
 > provider is offline feature hashing, not a neural semantic model; the default LLM and
 > vision providers are `none`. The improvement loop is a bounded foundation, not a
 > validated autonomous engineer: it has only been tested with fake LLM/build components
 > and source fixtures. No runtime image is bundled, the Docker daemon is unavailable
 > here, and no real Minecraft launch, world generation, or real screenshot has been
 > verified. The host backend is not a sandbox and is disabled by default. No live image
-> model has processed a real screenshot. See [`development-plan.md`](development-plan.md).
+> model has processed a real screenshot. The mobile interface has been tested with local
+> HTTP requests, fixture projects, and synthetic screenshots, not on a physical Android
+> device or a real LAN; its task queue is in-memory, and the server does not terminate
+> TLS. See [`development-plan.md`](development-plan.md).
 
 ## Requirements
 
@@ -424,6 +431,90 @@ history_limit = 10
 experiment_root = ".mcai/improve"
 ```
 
+## Mobile control quick start
+
+The mobile server wraps the existing project, build, runtime, vision, and improvement
+services. It does not create a second copy of their logic. It is intended for a trusted
+mod project and a trusted local network.
+
+```bash
+# Generate a random token once, export it, then start the server.
+export MCAI_MOBILE_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+mcai mobile serve --project /path/to/trusted-mod-project
+
+# It prints the URL and binds 127.0.0.1:8765 by default.
+# Open http://127.0.0.1:8765/ and enter the token.
+```
+
+For an Android phone connected by USB:
+
+```bash
+adb reverse tcp:8765 tcp:8765
+# Open http://127.0.0.1:8765/ in the phone browser and enter the token.
+```
+
+For LAN access, use a specific address and exact origin, and understand that the server
+does not terminate TLS:
+
+```bash
+mcai mobile serve --project /path/to/project \
+  --allow-lan --host 192.168.1.10 --port 8765
+```
+
+```toml
+[mobile]
+host = "192.168.1.10"
+allow_lan = true
+allowed_origins = ["http://192.168.1.10:8765"]
+```
+
+Prefer a trusted HTTPS reverse proxy for any non-loopback use. Set
+`mobile.secure_cookie = true` only when the browser reaches the server over HTTPS.
+
+The dashboard provides:
+
+- Project/loader/version/repository cards and latest run/build/runtime status.
+- Task submission for inspect, improve, and explicitly approved build tasks; task
+  status is polled and shows queued/running/awaiting_approval/completed/failed/blocked.
+- Proposal diffs with approve/reject. Approval applies only a reviewed proposal through
+  the Phase 7 path and records a decision under `.mcai/mobile/`.
+- Build diagnostics/log tails, runtime evidence, Phase 5 vision reports, a gallery of
+  validated runtime screenshots, and experiment history.
+
+API outline (all JSON; state-changing calls need the session cookie and
+`X-CSRF-Token`):
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/health` | Liveness; no authentication. |
+| `POST /api/auth/login` | Exchange the access token for a session and CSRF token. |
+| `GET /api/auth/session` | Current session metadata and CSRF token. |
+| `POST /api/auth/logout` | Invalidate the session. |
+| `GET /api/dashboard` | Project, build, runtime, vision, and recent experiment summary. |
+| `GET /api/project` | Project metadata and repository status. |
+| `POST /api/tasks` | Submit `inspect`, `improve`, or approved `build`. |
+| `GET /api/tasks` | Recent task records. |
+| `GET /api/tasks/{id}` | One task record and result/error. |
+| `GET /api/proposals` | Proposal IDs and summaries. |
+| `GET /api/proposals/{id}` | Proposal detail, diff, and review state. |
+| `POST /api/proposals/{id}/approve` | Explicitly approve and apply a reviewed proposal. |
+| `POST /api/proposals/{id}/reject` | Record a rejection. |
+| `GET /api/build` | Latest build status and environment. |
+| `GET /api/build/reports` | Recent build reports. |
+| `GET /api/build/reports/{run_id}` | Build report, diagnostics, and redacted log tails. |
+| `GET /api/runtime` | Latest runtime evidence summary. |
+| `GET /api/runtime/runs` | Recent runtime runs. |
+| `GET /api/runtime/runs/{run_id}` | One runtime run, collected evidence, and vision report. |
+| `GET /api/screenshots` | Validated runtime screenshots. |
+| `GET /api/screenshots/{run_id}:{index}` | Screenshot metadata and vision report. |
+| `GET /api/screenshots/{run_id}:{index}/image` | Screenshot bytes. |
+| `GET /api/experiments` | Phase 7 experiment history. |
+| `GET /api/experiments/{id}` | One experiment record. |
+
+The task queue is in-memory and single-worker. Restarting the server loses all task
+records; proposal decisions are persisted. There is no shell, arbitrary file, or
+Python-execution endpoint. Push notifications and a chat bot are not part of Phase 8.
+
 ## Configuration
 
 Settings are resolved in this order, with later sources winning:
@@ -528,6 +619,23 @@ network = "none"               # Phase 4 permits only none
 launch_timeout_seconds = 900
 shutdown_grace_seconds = 30
 screenshots = true
+
+[mobile]
+host = "127.0.0.1"             # loopback only unless allow_lan = true
+port = 8765
+allow_lan = false
+allowed_origins = []           # exact origins, e.g. ["http://192.168.1.10:8765"]
+auth_token_env = "MCAI_MOBILE_TOKEN"
+session_ttl_seconds = 3600
+secure_cookie = false          # true only behind HTTPS
+request_body_limit = 65536
+rate_limit_per_minute = 120
+login_rate_limit_per_minute = 10
+max_queued_tasks = 20
+task_history_limit = 50
+task_timeout_seconds = 1800.0  # build task timeout; improve uses its own loop timeout
+project_root = "."             # trusted mod project served by the API
+state_root = ".mcai/mobile"    # must stay inside project_root
 ```
 
 ### Environment overrides
@@ -596,6 +704,21 @@ screenshots = true
 | `MCAI_IMPROVE_RESEARCH_LIMIT` | Maximum cited research passages per plan/failure. |
 | `MCAI_IMPROVE_HISTORY_LIMIT` | Maximum prior experiments retrieved for a plan. |
 | `MCAI_IMPROVE_EXPERIMENT_ROOT` | Experiment/plan/proposal root inside the project. |
+| `MCAI_MOBILE_HOST` | Bind address; loopback unless LAN mode is enabled. |
+| `MCAI_MOBILE_PORT` | Mobile HTTP port (default `8765`). |
+| `MCAI_MOBILE_ALLOW_LAN` | `true`/`false`; required for a non-loopback bind. |
+| `MCAI_MOBILE_ALLOWED_ORIGINS` | Comma-separated exact browser origins. |
+| `MCAI_MOBILE_AUTH_TOKEN_ENV` | Environment variable that holds the login token. |
+| `MCAI_MOBILE_SESSION_TTL` | Session lifetime in seconds. |
+| `MCAI_MOBILE_SECURE_COOKIE` | `true`/`false`; marks the cookie Secure behind HTTPS. |
+| `MCAI_MOBILE_BODY_LIMIT` | Maximum request body bytes. |
+| `MCAI_MOBILE_RATE_LIMIT` | Requests per minute per client. |
+| `MCAI_MOBILE_LOGIN_RATE_LIMIT` | Login attempts per minute per client. |
+| `MCAI_MOBILE_MAX_QUEUED_TASKS` | Maximum queued tasks. |
+| `MCAI_MOBILE_TASK_HISTORY_LIMIT` | Retained in-memory task records. |
+| `MCAI_MOBILE_TASK_TIMEOUT` | Build-task timeout in seconds; improve uses its own loop timeout. |
+| `MCAI_MOBILE_PROJECT_ROOT` | Trusted project served by the mobile API. |
+| `MCAI_MOBILE_STATE_ROOT` | Proposal decision state; must stay inside the project. |
 | `MCAI_RUNTIME_ENGINE` | `auto`, `docker`, or `podman`. |
 | `MCAI_RUNTIME_IMAGE_CLIENT` | Client runtime container image. |
 | `MCAI_RUNTIME_IMAGE_SERVER` | Server runtime container image. |
@@ -641,6 +764,13 @@ fail without creating a report; `mcai vision inspect` remains key-free.
 The GitHub connector reads `GITHUB_TOKEN` from the environment for higher API rate
 limits. The token is used only in request headers; it is never stored in the knowledge
 database, logs, or manifest.
+
+The mobile server reads its login token from the environment variable named by
+`mobile.auth_token_env` (default `MCAI_MOBILE_TOKEN`). It must be at least 16 characters;
+the server refuses to start otherwise. The token is compared in constant time, never
+returned by the API, and never written to the page or logs. Use a random value, for
+example `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. The browser
+receives only an opaque session cookie and a CSRF token; neither is the access token.
 
 ## Safe command execution
 
@@ -817,6 +947,7 @@ The connector never invents a transcript.
 | `mcai improve status --project DIR [--json]` | Show the latest improvement run. |
 | `mcai improve history --project DIR [--limit N] [--json]` | List recorded experiments. |
 | `mcai improve rollback --project DIR --run EXPERIMENT_ID --approve [--json]` | Restore every backup recorded by an experiment. |
+| `mcai mobile serve --project DIR [--host ADDR] [--port PORT] [--allow-lan]` | Start the authenticated mobile HTTP API and responsive dashboard; loopback by default. |
 
 Exit codes:
 
@@ -843,7 +974,8 @@ src/mcai/
 ├── build/            # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
 ├── runtime/          # Java/launch inspection, container/host execution, screenshots, evidence, CLI
 ├── vision/           # Image validation, provider interface, scene reports, vision CLI
-└── improve/          # Planning, proposals, bounded loop, visual evaluation, memory, CLI
+├── improve/          # Planning, proposals, bounded loop, visual evaluation, memory, CLI
+└── mobile/           # Phase 8 HTTP API, auth/sessions, task queue, service integration, static UI, CLI
 knowledge/            # Seed manifest and transcript excerpts
 data/                 # Local knowledge DB/cache (gitignored)
 tests/                # pytest suite
@@ -867,7 +999,10 @@ Minecraft container or client is launched. Vision tests use synthetic PNG/JPEG f
 and mocked providers; no live image model or real Minecraft screenshot is processed.
 Improvement tests use fixture projects plus fake LLM/build/vision components to exercise
 planning, path/scope/hash validation, transactional apply, rollback, and loop stop
-conditions; no live model or real Gradle build is exercised.
+conditions; no live model or real Gradle build is exercised. Mobile tests start the real
+HTTP server on an ephemeral loopback port and exercise token login, session expiry,
+CSRF, host/origin checks, body/rate limits, task submission/polling, proposal approval,
+build report redaction, screenshot confinement, and experiment history with fixture data.
 
 ## Troubleshooting
 
@@ -935,3 +1070,23 @@ conditions; no live model or real Gradle build is exercised.
 - **`estimated_similarity` is missing or `measured: false`** — this is expected. The
   value is a model estimate, not a deterministic pixel metric; exact-byte equality is
   reported separately.
+- **`mcai mobile serve` says the token is missing or too short** — export a random value
+  of at least 16 characters in `MCAI_MOBILE_TOKEN` (or the variable named by
+  `mobile.auth_token_env`). Do not put it in the config file.
+- **`mobile.host must be loopback unless mobile.allow_lan is true`** — use
+  `--allow-lan`/`mobile.allow_lan = true` intentionally, or keep `127.0.0.1`.
+- **`mobile.allowed_origins is required when binding a wildcard LAN address`** — add the
+  exact browser origin(s), for example `http://192.168.1.10:8765`.
+- **Login returns `403`** — the browser `Origin` must exactly match an allowed origin,
+  and `Host` must match the listener. Open the URL printed by the server; do not use an
+  unlisted hostname or port.
+- **State-changing request returns `csrf_failed`** — send the `X-CSRF-Token` value from
+  `/api/auth/session` (or the login response) with the session cookie.
+- **The phone cannot reach the server** — use `adb reverse tcp:8765 tcp:8765` for USB,
+  or opt into LAN mode with a specific address and origin. The server does not provide
+  TLS; prefer a trusted reverse proxy for LAN use.
+- **Tasks disappear after restart** — expected: the Phase 8 task queue is in-memory.
+  Proposal decisions under `.mcai/mobile/` persist.
+- **Screenshot gallery is empty** — the server only lists validated runtime evidence.
+  Run a real capture or point the runtime root at an existing Phase 6 run with valid
+  PNG/JPEG screenshots.

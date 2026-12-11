@@ -4,8 +4,9 @@
 > Phase 1b/1c/1d knowledge and research foundation, the Phase 2 code-intelligence
 > foundation, the Phase 3 safe-build foundation, the Phase 4 container-only runtime
 > foundation, the Phase 5 vision-analysis foundation, the Phase 6 host-execution and
-> screenshot-capture foundation, and the Phase 7 bounded improvement-engine foundation
-> are implemented in `src/mcai/`: real source connectors, SQLite FTS5 + hybrid vector
+> screenshot-capture foundation, the Phase 7 bounded improvement-engine foundation, and
+> the Phase 8 mobile control foundations are implemented in `src/mcai/`: real source
+> connectors, SQLite FTS5 + hybrid vector
 > retrieval, replaceable embedding providers, query-aware ranking, cited answers,
 > provenance, version filters, grounded LLM answer generation, Gradle/Java project
 > detection, structural Java parsing/indexing, path-confined approved edits, Java/Gradle
@@ -34,11 +35,14 @@
 > Minecraft client, world, or screenshot has been produced in this environment. Vision
 > tests use mocked providers; no live image model has processed a real Minecraft
 > screenshot. The Phase 7 loop has only been exercised with fake LLM/build components
-> and source fixtures; no real terrain task has completed end-to-end. The remaining
+> and source fixtures; no real terrain task has completed end-to-end. Phase 8's mobile
+> API and responsive UI are implemented and tested with local HTTP requests, fixture
+> projects, and synthetic screenshots; they have not been validated on a physical
+> Android device, a real LAN, a reverse proxy, or a real Minecraft runtime. The remaining
 > components below — tree-sitter/API catalog, a proven coder agent, containerized builds,
 > live client automation, deterministic terrain metrics, a full episodic/semantic/
-> procedural memory service, and interfaces — remain planned. See
-> [`development-plan.md`](development-plan.md) for the build order and live status.
+> procedural memory service, push notifications, and chat integrations — remain planned.
+> See [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
 
@@ -492,6 +496,78 @@ Safety properties:
   Phase 6 runtime run and marks similarity as a model estimate unless a measurement is
   recorded.
 
+#### 4.1.9 Implemented mobile control foundation (Phase 8)
+
+Phase 8 adds a **local, authenticated control surface** over the existing services. It is
+not a new orchestrator, a shell, or a remote code-execution service.
+
+| Module | Responsibility |
+|---|---|
+| `mcai.mobile.server` | Standard-library `ThreadingHTTPServer`; loopback-first binding; host/origin checks; body-size limits; security headers; static asset serving. |
+| `mcai.mobile.routes` | Typed JSON routes and request validation for dashboard, tasks, proposals, builds, runtime, screenshots, and experiments. |
+| `mcai.mobile.auth` | Token comparison from an environment variable; server-side sessions; HttpOnly/SameSite cookies; CSRF token validation. |
+| `mcai.mobile.security` | Exact `Host`/`Origin` allowlists, sliding-window request/login rate limits, and CSP/nosniff/frame-denial headers. |
+| `mcai.mobile.service` | Integration layer over `ProjectInfo`, `ImprovementService`, `BuildService`, `RuntimeService`, `VisionService`, and `ImprovementRepository`; redacts values before returning JSON. |
+| `mcai.mobile.tasks` | Bounded in-memory single-worker queue; queued/running/finished states; no invented progress percentages. |
+| `mcai.mobile.store` | Persists proposal decisions under `.mcai/mobile/` with project confinement, atomic writes, and redaction. |
+| `mcai.mobile.static` | Responsive HTML/CSS/JS dashboard with bottom navigation, large touch targets, and no CDN or external font dependency. |
+| `mcai.mobile.cli` | `mcai mobile serve` with `--project`, `--host`, `--port`, and explicit `--allow-lan`. |
+
+```mermaid
+flowchart LR
+    Phone["Android browser"] -->|token login| Auth["Session + CSRF"]
+    Auth --> API["Mobile JSON API"]
+    API --> Queue["Single-worker task queue"]
+    API --> Service["MobileService"]
+    Queue --> Service
+    Service --> Project["ProjectInfo / index"]
+    Service --> Improve["ImprovementService"]
+    Service --> Build["BuildService"]
+    Service --> Runtime["RuntimeService"]
+    Service --> Vision["VisionService"]
+    Service --> Repo["ImprovementRepository"]
+    Service --> Store[".mcai/mobile decisions"]
+    API --> Static["Responsive static UI"]
+```
+
+Security properties:
+
+- **Loopback by default.** A non-loopback bind requires `mobile.allow_lan = true` and
+  `--allow-lan`; a wildcard bind additionally requires exact `mobile.allowed_origins`.
+- **Authentication is mandatory.** The server refuses to start without a token of at
+  least 16 characters in the configured environment variable. Tokens are compared with
+  `hmac.compare_digest` and never returned or logged.
+- **Sessions and CSRF.** Login creates a server-side session; the cookie is HttpOnly,
+  SameSite=Strict, and optionally Secure. Every state-changing request requires the
+  session plus `X-CSRF-Token`. Logout invalidates the session.
+- **Origin and host validation.** `Host` must match the configured/derived listener
+  host; `Origin` must exactly match an allowed origin. `null` and missing origins are
+  rejected for POST.
+- **Bounded inputs.** Request bodies have a configured byte limit; JSON content type is
+  required; query limits are bounded; rate limits apply per client address, with a
+  stricter login limit.
+- **No arbitrary execution.** Routes only call typed service methods. There is no shell,
+  arbitrary filesystem browser, arbitrary path read, or Python execution endpoint.
+- **Path confinement.** Build logs are read only under the build runs root; screenshots
+  only from validated runtime evidence; decisions only under the project state root.
+- **Explicit approval.** Proposal approval calls the Phase 7 reviewed-proposal apply
+  path and records a decision. Build tasks require `approve=true`. Nothing is
+  auto-approved.
+- **Evidence honesty.** The gallery revalidates each PNG/JPEG with the Phase 5 header
+  validator; no placeholder images are used. Dashboard labels distinguish stored
+  runtime state from verified Minecraft/world evidence.
+
+Task lifecycle:
+
+```text
+POST /api/tasks -> queued -> running -> completed | failed | blocked | awaiting_approval
+```
+
+`awaiting_approval` means a reviewed proposal is ready; the operator must inspect the
+diff and approve or reject it separately. Task execution is single-worker and all task
+records are in-memory; they do not survive a restart. Proposal decisions persist under
+`.mcai/mobile/decisions.json`.
+
 ### 4.2 Agent roles
 
 Each agent has a narrow responsibility and a scoped context window. The orchestrator
@@ -807,8 +883,9 @@ client automation remain unverified or planned.
 - Structured logs with run and task correlation IDs.
 - Distributed traces across orchestrator, tools, and sandboxes.
 - Metrics: build success rate, iteration count, time and cost per run, artifact sizes.
-- A per-run timeline shown in the mobile UI: plan, research, edits, builds, screenshots,
-  verdict.
+- A planned per-run timeline shown in the mobile UI: plan, research, edits, builds,
+  screenshots, verdict. Phase 8 currently exposes task records and links to existing
+  build, runtime, vision, and experiment evidence.
 - Cost accounting per model call and per sandbox run, with budget alerts.
 
 ## 9. Failure modes and mitigations
