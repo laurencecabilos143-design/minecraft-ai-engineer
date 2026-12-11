@@ -69,6 +69,44 @@ def test_runtime_inspect_json(tmp_path, monkeypatch, capsys):
     assert data["supported_target"] is True
 
 
+def test_runtime_inspect_host_backend_json(tmp_path, capsys):
+    project = copy_project(tmp_path)
+    config = tmp_path / "host.toml"
+    config.write_text(
+        "[execution]\n"
+        'allowed_executables = ["gradlew"]\n'
+        f'workspace_root = "{tmp_path}"\n'
+        "\n"
+        "[runtime]\n"
+        'backend = "host"\n'
+        "allow_host_execution = true\n"
+        'display = ":99"\n'
+        f'runtime_root = "{tmp_path / "runtime"}"\n',
+        encoding="utf-8",
+    )
+
+    code = main(
+        [
+            "--config",
+            str(config),
+            "runtime",
+            "inspect",
+            "--project",
+            str(project),
+            "--backend",
+            "host",
+            "--json",
+        ]
+    )
+
+    assert code == 0
+    data = _json(capsys)
+    assert data["backend"] == "host"
+    assert data["host_execution_allowed"] is True
+    assert data["display"] == ":99"
+    assert data["launch_configs"][0]["task"] == "runServer"
+
+
 def test_runtime_launch_requires_approval(tmp_path, monkeypatch, capsys):
     project = copy_project(tmp_path)
     _path_with_engine(tmp_path, monkeypatch)

@@ -22,14 +22,15 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: vision-analysis foundation (Phase 5)
+## 2. Current phase: host execution and screenshot capture (Phase 6)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
 a version-aware knowledge/research system (`src/mcai/knowledge/`), grounded answer
 generation (`src/mcai/llm/`), a Phase 2 code-intelligence foundation
 (`src/mcai/project/`), a Phase 3 safe-build foundation (`src/mcai/build/`), a
-Phase 4 container-only runtime foundation (`src/mcai/runtime/`), and a Phase 5
-vision-analysis foundation (`src/mcai/vision/`). The
+Phase 4 container runtime foundation (`src/mcai/runtime/`), a Phase 5
+vision-analysis foundation (`src/mcai/vision/`), and a Phase 6 host-execution and
+screenshot-capture foundation (`src/mcai/runtime/host.py`, `screenshots.py`). The
 code layer detects Gradle/Java projects, reads Forge/NeoForge versions and dependencies,
 parses Java structure without a compiler, indexes symbols and relationships,
 explains/search targets, and applies path-confined edits with unified diffs, backups,
@@ -45,15 +46,22 @@ locations. `mcai build report --research` can attach cited knowledge-base passag
 and never edits project configuration.
 
 The runtime layer detects host Java installations, Forge 1.20.1 / NeoForge 1.21.1
-client/server launch configurations, container engine presence, configured images, and
-missing runtime dependencies. `mcai runtime prepare` snapshots a project into a separate
-runtime root outside the source project and writes test-world metadata only into that
-snapshot. `mcai runtime launch` requires `--approve`, constructs a detached container
-command with `--network none`, `--read-only`, memory/CPU/PID limits, a wall-clock
-`timeout`, dropped capabilities, `no-new-privileges`, and a runtime-only writable volume,
-and never launches Gradle or Minecraft directly on the host. `mcai runtime status/stop`
-manage the container through the allowlisted engine. `mcai runtime report` collects
-bounded logs, crash reports, loaded-mod evidence, world state, and screenshots.
+client/server launch configurations, container engine presence, configured images, host
+permission/display readiness, and missing runtime dependencies. `mcai runtime prepare`
+snapshots a project into a separate runtime root outside the source project, writes
+test-world metadata only into that snapshot, and can copy optional mod JARs. The default
+`container` backend constructs a detached command with `--network none`, `--read-only`,
+memory/CPU/PID limits, a wall-clock `timeout`, dropped capabilities,
+`no-new-privileges`, and a runtime-only writable volume. The opt-in `host` backend is
+refused unless `runtime.allow_host_execution = true` and the caller passes `--approve`;
+it runs a fixed `./gradlew --offline --no-daemon runClient|runServer`, starts a new
+process session, verifies the recorded PID against `/proc` before status/stop, and stops
+the process group. Host execution is not a sandbox and is only for a trusted local
+project. `mcai runtime capture` sends F2 through `xdotool` on the configured X11 display,
+validates new PNG/JPEG files, records SHA-256/dimensions, and retains them under the
+runtime root. `mcai runtime analyze` passes those files to Phase 5.
+`mcai runtime report` collects bounded logs, crash reports, loaded-mod evidence, world
+state, screenshots, capture status, and the vision report path.
 
 The vision layer validates PNG/JPEG screenshots and reference images with header-only
 parsing and byte/pixel/dimension limits, locates screenshots through Phase 4 runtime
@@ -81,17 +89,21 @@ been tested with controlled fake Gradle wrappers; JDK/Gradle are absent from thi
 development environment, so it has **not** compiled a real Forge/NeoForge mod. The
 bundled Forge/NeoForge fixtures are metadata/source samples, not runnable mods.
 
-The runtime layer is also an operator-triggered foundation, not an autonomous loop. It
-has been tested with controlled fake container engines; the Docker daemon is unavailable
-here, no runtime image is bundled, and **no Minecraft client or server has been launched
-and no world has been generated or verified**. `mcai runtime launch` records
-`container_started` from a successful detached engine response; it does not claim that
+The runtime layer is also an operator-triggered foundation, not an autonomous loop. The
+container path has been tested with controlled fake container engines; the Docker daemon
+is unavailable here, no runtime image is bundled, and **no Minecraft client or server has
+been launched and no world has been generated or verified**. The host path has been tested
+with controlled fake Gradle wrappers and fake `xdotool` scripts; Java/JDK, Gradle, X11,
+and `xdotool` are absent, and **no real modded Minecraft client or real screenshot has
+been produced here**. `mcai runtime launch` records `container_started` from a successful
+detached engine response or `process_started` from a host process; it does not claim that
 Minecraft started. `mcai runtime report` sets `minecraft_started` only from log markers
 and sets world generation only when both `level.dat` and world-generation log markers
-are present.
+are present. Screenshot capture proves only that a new image file appeared and validated;
+it does not prove the image shows generated terrain or the mod under test.
 
 **No autonomous Minecraft capability is implemented.** There is no code generation,
-automated build/fix loop, real Minecraft runtime, live vision-model validation, or memory
+automated build/fix loop, live client automation, live vision-model validation, or memory
 yet. Never describe a planned capability as if it already works. `mcai ask` is a grounded
 research assistant; `mcai project`, `mcai code`, `mcai build`, `mcai runtime`, and
 `mcai vision` are operator-driven tools, not an autonomous coding agent.
@@ -136,14 +148,18 @@ Keep the status table in [`docs/development-plan.md`](docs/development-plan.md) 
 All production or untrusted builds and Minecraft runs must happen in isolated
 containers. The Phase 3 `mcai build run` command is a guardrailed, operator-triggered
 foundation for trusted projects; it uses the safe command runner but is **not** a
-sandbox. The Phase 4 runtime layer is container-only: it constructs `docker`/`podman`
-commands with network isolation, read-only root, resource/PID limits, a wall-clock
-timeout, dropped capabilities, and only the runtime directory mounted writable. It does
-not execute Gradle or Minecraft on the host. However, no runtime image is bundled and no
-real container launch has been verified here, so do not claim production-safe isolation
-or actual gameplay. Egress control beyond `--network none` and image supply-chain
-hardening remain planned. Do not run arbitrary third-party Gradle build scripts from an
-untrusted source.
+sandbox. The default Phase 4 container runtime constructs `docker`/`podman` commands with
+network isolation, read-only root, resource/PID limits, a wall-clock timeout, dropped
+capabilities, and only the runtime directory mounted writable. Phase 6 adds an explicit
+host backend for a trusted local client: it is disabled by default, requires both
+`runtime.allow_host_execution = true` and `--approve`, uses a tool-constructed Gradle
+command, verifies the recorded PID against `/proc`, and signals the process group. Host
+execution is **not** a sandbox, has no network/filesystem/resource isolation, and must
+never be used for an untrusted project. No runtime image is bundled and no real container
+or host Minecraft launch has been verified here, so do not claim production-safe
+isolation or actual gameplay. Egress control beyond `--network none` and image
+supply-chain hardening remain planned. Do not run arbitrary third-party Gradle build
+scripts from an untrusted source.
 
 - Network egress is allowlisted (Maven Central, NeoForged/Mojang artifact hosts,
   GitHub, documentation sites). No open internet from build/runtime containers.
@@ -195,7 +211,7 @@ minecraft-ai-engineer/
 │   ├── llm/                  # Provider interface, OpenAI-compatible client, grounded generation
 │   ├── project/              # Gradle detection, Java parser/index, safe diffs/edits, code CLI
 │   ├── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
-│   ├── runtime/              # Java/launch inspection, container isolation, evidence, runtime CLI
+│   ├── runtime/              # Java/launch inspection, container/host execution, screenshots, evidence, CLI
 │   └── vision/               # Image validation, provider interface, scene reports, vision CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
@@ -256,6 +272,10 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Image validation is header-only and metadata is never trusted | Avoids decoding untrusted images and prevents EXIF or filename claims from becoming report facts; byte, pixel, and dimension limits are enforced. |
 | 2026-12-11 | Visual reports separate observations from guesses and label similarity as an estimate with `measured=false` | A vision model is not an objective pixel metric; the system must not claim pixel-perfect or objective similarity without a real measurement. |
 | 2026-12-11 | A vision report is written only after a provider returns parseable output | Prevents inspect-only or failed runs from being reported as analyzed screenshots. |
+| 2026-12-11 | Phase 6 adds a host backend only as an explicit, disabled-by-default escape hatch | Real client execution is needed for visual terrain checks, but host execution is not a sandbox; a config flag plus `--approve` keeps it intentional and auditable. |
+| 2026-12-11 | Host launch uses a tool-constructed Gradle command and `/proc` PID identity checks | Prevents model-generated commands and PID-reuse mistakes from signaling an unrelated process. |
+| 2026-12-11 | Screenshot capture uses Minecraft's F2 key plus `xdotool`, then validates the file header | Reuses the game's own screenshot path and the Phase 5 image validator instead of adding a screen-grab dependency. |
+| 2026-12-11 | Capture records provenance but does not claim terrain evidence | A new valid image proves a file appeared, not that the mod changed world generation. |
 
 ## 10. Known gaps
 
@@ -283,14 +303,20 @@ Append dated decisions here so future agents understand *why* things are the way
 - `mcai build report --research` can attach citations, but diagnostics are heuristic
   pattern matches, not a compiler front end. No automated fix loop exists.
 - No code-generation agent, automatic source discovery, autonomous build/fix loop,
-  real Minecraft runtime, live vision-model validation, memory store, or autonomous model
+  live client automation, live vision-model validation, memory store, or autonomous model
   integration yet.
-- The runtime layer is container-only but has not launched a real container here:
-  Docker daemon is unavailable, no runtime image is bundled, and tests use controlled
-  fake engines. No Minecraft world or screenshot has been produced.
+- The default runtime container path has not launched a real container here: Docker
+  daemon is unavailable, no runtime image is bundled, and tests use controlled fake
+  engines. No Minecraft world has been produced.
+- The Phase 6 host path has not launched a real modded client here: Java/JDK, Gradle,
+  X11, `xdotool`, and a runnable mod project are absent. Tests use fake wrappers and fake
+  `xdotool` scripts. No real Minecraft screenshot has been produced.
+- Host execution is not a sandbox. Do not use it for untrusted projects or claim that it
+  provides container isolation.
 - Runtime evidence collection is conservative and file/log based; it does not analyze
   screenshot pixels, verify biome distribution, or prove that a world was generated by
-  the mod under test.
+  the mod under test. Screenshot capture records a new validated file, not terrain
+  quality.
 - The vision layer is tested with mocked providers and synthetic PNG/JPEG fixtures. No
   live image model has processed a real Minecraft screenshot, and no deterministic pixel
   or terrain metric is implemented. Visual reports are model observations, not ground

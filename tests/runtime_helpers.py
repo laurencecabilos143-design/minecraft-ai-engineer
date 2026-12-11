@@ -94,26 +94,31 @@ def make_settings(
     runtime_root: Path | None = None,
     images: bool = True,
     timeout: float = 10.0,
+    allowed_executables: tuple[str, ...] = ("docker",),
+    env_allowlist: tuple[str, ...] = ("PATH", "HOME", "LANG", "JAVA_HOME", "DISPLAY"),
+    runtime_overrides: dict[str, object] | None = None,
 ) -> Settings:
+    runtime_values: dict[str, object] = {
+        "runtime_root": runtime_root or (tmp_path / "runtime"),
+        "image_client": "test/client:latest" if images else "",
+        "image_server": "test/server:latest" if images else "",
+        "memory_limit": "2g",
+        "cpu_limit": 1.0,
+        "pids_limit": 64,
+        "network": "none",
+        "shutdown_grace_seconds": 2,
+    }
+    runtime_values.update(runtime_overrides or {})
     return Settings(
         execution=ExecutionPolicy(
-            allowed_executables=("docker",),
+            allowed_executables=allowed_executables,
             denied_executables=("sh", "bash", "rm", "sudo"),
             timeout_seconds=timeout,
             max_output_bytes=100_000,
-            env_allowlist=("PATH", "HOME", "LANG"),
+            env_allowlist=env_allowlist,
             workspace_root=tmp_path,
         ),
-        runtime=RuntimeSettings(
-            runtime_root=runtime_root or (tmp_path / "runtime"),
-            image_client="test/client:latest" if images else "",
-            image_server="test/server:latest" if images else "",
-            memory_limit="2g",
-            cpu_limit=1.0,
-            pids_limit=64,
-            network="none",
-            shutdown_grace_seconds=2,
-        ),
+        runtime=RuntimeSettings(**runtime_values),
     )
 
 
@@ -124,16 +129,21 @@ def make_service(
     engine: Path | None = None,
     settings: Settings | None = None,
     java_home: Path | None = None,
+    xdotool: Path | None = None,
+    vision_provider: object | None = None,
 ) -> RuntimeService:
     selected_settings = settings or make_settings(tmp_path, engine=engine)
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path)}
     if java_home is not None:
         env["JAVA_HOME"] = str(java_home)
     engine_path = engine
+    xdotool_path = xdotool
 
     def which(name: str) -> str | None:
         if name == "docker" and engine_path is not None:
             return str(engine_path)
+        if name == "xdotool" and xdotool_path is not None:
+            return str(xdotool_path)
         return None
 
     return RuntimeService(
@@ -141,4 +151,5 @@ def make_service(
         selected_settings,
         env=env,
         which=which,
+        vision_provider=vision_provider,
     )

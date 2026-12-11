@@ -6,7 +6,7 @@ log_format = "json"
 
 [execution]
 # Deny-by-default: every command is rejected until an executable is listed here.
-allowed_executables = ["java", "gradle", "gradlew", "git", "docker"]
+allowed_executables = ["java", "gradle", "gradlew", "git", "docker", "xdotool"]
 denied_executables = [
   "bash", "sh", "zsh", "fish",
   "sudo", "su",
@@ -17,7 +17,7 @@ denied_executables = [
 ]
 timeout_seconds = 120
 max_output_bytes = 1000000
-env_allowlist = ["PATH", "HOME", "LANG", "JAVA_HOME", "GRADLE_USER_HOME"]
+env_allowlist = ["PATH", "HOME", "LANG", "JAVA_HOME", "GRADLE_USER_HOME", "DISPLAY"]
 # workspace_root = "/absolute/path/to/workspaces"
 
 [knowledge]
@@ -89,16 +89,26 @@ max_prompt_chars = 4000
 report_root = "data/vision"
 
 [runtime]
-# Container-only Minecraft runtime. Docker/Podman must be allowlisted in
-# execution.allowed_executables before a launch can run.
+# Container is the default and safest backend. Host execution is an explicit,
+# approval-gated escape hatch for a trusted local mod project and a real X11
+# Minecraft client. It is not a sandbox. Docker/Podman/gradlew/xdotool must be
+# allowlisted in execution.allowed_executables before a launch can run.
+backend = "container"              # container or host
 container_engine = "auto"          # auto, docker, or podman
-image_client = ""                  # required for client launch; provide your built image
-image_server = ""                  # required for server launch; provide your built image
+image_client = ""                  # required for container client launch
+image_server = ""                  # required for container server launch
 runtime_root = "data/runtime"      # must stay outside source projects
 memory_limit = "4g"
 cpu_limit = 2.0
 pids_limit = 256
-network = "none"                   # Phase 4 permits only network isolation
+network = "none"                   # container backend permits only network isolation
 launch_timeout_seconds = 900
 shutdown_grace_seconds = 30
 screenshots = true
+allow_host_execution = false       # must be true before host prepare/launch
+display = ""                       # e.g. ":0" or ":99"; required for host client capture
+capture_screenshots = false        # capture F2 screenshots after a host launch
+capture_start_delay_seconds = 15
+capture_timeout_seconds = 90
+capture_interval_seconds = 5
+max_screenshots = 3

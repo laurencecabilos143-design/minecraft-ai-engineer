@@ -248,6 +248,18 @@ def collect_evidence(
         if screenshots
         else ()
     )
+    if screenshot_files:
+        # The runtime copy and the project snapshot can contain the same
+        # Minecraft screenshot; the runtime copy is listed first.
+        seen_names: set[str] = set()
+        unique_screenshots = []
+        for item in screenshot_files:
+            name = Path(item.path).name
+            if name in seen_names:
+                continue
+            seen_names.add(name)
+            unique_screenshots.append(item)
+        screenshot_files = tuple(unique_screenshots)
 
     log_text = ""
     for item in logs:

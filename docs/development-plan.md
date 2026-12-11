@@ -1,9 +1,10 @@
 # Development Plan
 
-> **Status: Phase 5 vision-analysis foundation complete.** The control plane,
-> version-aware knowledge base, replaceable embedding providers, hybrid retrieval,
-> query-aware ranking, cited `mcai research`, grounded `mcai ask`, a project/code layer,
-> a safe build layer, and a container-only runtime layer are implemented. Phase 3 adds
+> **Status: Phase 6 host-execution and screenshot-capture foundation complete.** The
+> control plane, version-aware knowledge base, replaceable embedding providers, hybrid
+> retrieval, query-aware ranking, cited `mcai research`, grounded `mcai ask`, a
+> project/code layer, a safe build layer, a container runtime layer, a vision-analysis
+> layer, and a host-execution/screenshot-capture layer are implemented. Phase 3 adds
 > Java/JDK and Gradle wrapper detection, Forge 1.20.1 / NeoForge 1.21.1 Java checks,
 > missing-dependency reporting, an explicit Gradle task allowlist, safe-runner execution
 > with timeouts and output limits, retained redacted logs/reports, structured
@@ -15,18 +16,23 @@
 > adds screenshot/reference validation, a replaceable image-capable provider interface,
 > runtime screenshot provenance, scene understanding, reference comparison, structured
 > observation/guess/problem reports, and `mcai vision inspect/analyze/compare/report`.
-> The parser
-> is navigation-grade, not tree-sitter or a compiler front end. The build layer is a
-> host-runner foundation, not a container sandbox; JDK/Gradle are absent here, so no real
-> mod has been compiled. The runtime layer is container-only, but the Docker daemon is
-> unavailable, no runtime image is bundled, and no real Minecraft client/server or world
-> has been launched; runtime tests use controlled fake engines. The default LLM provider
+> Phase 6 adds an explicit host backend, `/proc` PID identity checks, fixed Gradle
+> client/server launch, X11/`xdotool` F2 screenshot capture, validated screenshot
+> retention, and `mcai runtime capture/analyze` handoff to Phase 5.
+>
+> The parser is navigation-grade, not tree-sitter or a compiler front end. The build
+> layer is a host-runner foundation, not a container sandbox; JDK/Gradle are absent here,
+> so no real mod has been compiled. The container runtime remains the default, but the
+> Docker daemon is unavailable, no runtime image is bundled, and no real Minecraft
+> client/server or world has been launched; runtime tests use controlled fake engines.
+> The host backend is tested with controlled fake wrappers and fake `xdotool`; no real
+> modded client, world, or screenshot has been produced here. The default LLM provider
 > is `none`, so basic answers need no model or paid key. Vision is tested only with
 > mocked providers; no live image model has processed a real screenshot. Tree-sitter/
-> API-catalog/coder agent, containerized builds, the automated fix loop, real Minecraft
-> execution, screenshot capture, deterministic terrain metrics, memory, and autonomy
-> remain **Planned** unless the status table says otherwise. Update
-> this table whenever a capability moves from planned to scaffolded to implemented.
+> API-catalog/coder agent, containerized builds, the automated fix loop, live client
+> automation, deterministic terrain metrics, memory, and autonomy remain **Planned**
+> unless the status table says otherwise. Update this table whenever a capability moves
+> from planned to scaffolded to implemented.
 
 ## 1. Objective
 
@@ -55,7 +61,7 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `387 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `396 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
@@ -90,9 +96,12 @@ The system is operated primarily from a mobile phone.
 | Runtime | Container-only launch command with network/read-only/resource/time limits | Implemented | `src/mcai/runtime/isolation.py`, `tests/test_runtime_isolation.py` |
 | Runtime | Approval-gated launch, status, graceful stop, and runtime reports | Implemented | `src/mcai/runtime/service.py`, `cli.py`, `tests/test_runtime_service.py`, `tests/test_runtime_cli.py` |
 | Runtime | Evidence parsing: logs, crashes, mods, world state, screenshots | Implemented | `src/mcai/runtime/evidence.py`, `tests/test_runtime_evidence.py` |
+| Runtime | Approval-gated host backend, PID identity checks, process-group stop | Implemented | `src/mcai/runtime/host.py`, `tests/test_runtime_host.py` |
+| Runtime | X11/F2 screenshot capture, validation, retention, and vision handoff | Implemented | `src/mcai/runtime/screenshots.py`, `service.py`, `tests/test_runtime_host.py` |
 | Runtime | Actual Docker/Podman launch, runtime image, and Minecraft world execution | Planned / unverified | Docker daemon unavailable; no runtime image bundled; fake-engine tests only |
 | Runtime | Dedicated server worldgen harness with real fixed-seed verification | Planned | — |
-| Runtime | Headless client + scripted screenshot capture | Planned | Client command uses `xvfb-run`; automation not implemented |
+| Runtime | Headless client + scripted viewpoints and movement | Planned | Host client captures the current viewpoint only |
+| Runtime | Real modded Minecraft client launch and screenshot in this environment | Planned / unverified | Java, Gradle, X11/Xvfb, and xdotool absent; no runnable mod |
 | Vision | PNG/JPEG image validation, limits, hashes, and safe metadata | Implemented | `src/mcai/vision/images.py`, `tests/test_vision_images.py` |
 | Vision | Replaceable image-capable provider and environment-only credentials | Implemented | `src/mcai/vision/provider.py`, `openai.py`, `factory.py`, `tests/test_vision_provider.py` |
 | Vision | Scene observations, guesses, problems, confidence, and suggestions | Implemented | `src/mcai/vision/scene.py`, `service.py`, `tests/test_vision_scene.py` |
@@ -100,7 +109,7 @@ The system is operated primarily from a mobile phone.
 | Vision | Runtime screenshot discovery and provenance | Implemented | `src/mcai/vision/runtime.py`, `tests/test_vision_runtime.py` |
 | Vision | Structured JSON/Markdown reports and `mcai vision ...` | Implemented | `src/mcai/vision/report.py`, `cli.py`, `tests/test_vision_cli.py` |
 | Vision | Live vision-model validation on real Minecraft screenshots | Planned / unverified | Mocked providers and synthetic images only |
-| Vision | Deterministic pixel/terrain metrics and screenshot capture | Planned | — |
+| Vision | Deterministic pixel/terrain metrics | Planned | Screenshot capture is implemented in the runtime layer |
 | Vision | Terrain problem diagnosis | Planned | Provider can propose problems; no deterministic classifier or validated defect test |
 | Autonomy | Experiment loop with budgets | Planned | — |
 | Memory | Episodic / semantic / procedural memory | Planned | — |
@@ -440,8 +449,8 @@ Remaining:
 - Real Docker/Podman execution and daemon health verification in CI or a runner.
 - Scripted client world loading, viewpoints, teleport/fly, time/weather control.
 - Dedicated server fixed-seed worldgen assertions and `GameTest` integration.
-- Screenshot capture and deterministic pixel/terrain analysis (Phase 5 vision reports
-  can analyze collected screenshots when a provider is configured).
+- Deterministic pixel/terrain analysis (Phase 5 vision reports can analyze collected
+  screenshots when a provider is configured; Phase 6 adds F2 capture).
 - Egress provisioning before `--network none` execution.
 
 Acceptance criteria:
@@ -452,12 +461,13 @@ Acceptance criteria:
   synthetic runtime directories; real artifact capture awaits a real launch.**
 
 Status: **Phase 4 foundation complete. Actual container execution, Minecraft launch,
-world generation, and screenshots remain unverified.**
+world generation, and screenshots remain unverified.** Phase 6 adds a separate host
+launch/capture path, also unverified against a real client.
 
 Risks: software rendering quality and speed, client automation complexity, image supply
-chain, daemon availability, and false evidence claims. Mitigation: container-only
-commands, fixed resource/network limits, conservative evidence rules, and mocked
-lifecycle tests until a real image is available.
+chain, daemon availability, and false evidence claims. Mitigation: container-first
+commands, fixed resource/network limits, conservative evidence rules, and fake-tool
+tests until a real image is available.
 
 ### Phase 5 — Vision analysis and terrain diagnosis (foundation complete)
 
@@ -483,7 +493,7 @@ Implemented foundation:
 
 Remaining:
 - Live image-model validation on real Minecraft screenshots and multiple seeds.
-- Screenshot capture automation and scripted viewpoints.
+- Scripted viewpoints and movement (Phase 6 captures the current viewpoint only).
 - Deterministic biome/heightmap/tree-density/seam metrics.
 - Known-defect detection tests (floating terrain, missing trees, hard biome seams).
 - A critic agent that combines visual evidence, metrics, and logs.
@@ -501,7 +511,49 @@ Acceptance criteria:
 Risks: VLM inconsistency, false positives. Mitigation: combine vision with deterministic
 world-data metrics; require multiple viewpoints; keep observations and guesses separate.
 
-### Phase 6 — Autonomous experiment loop and memory
+### Phase 6 — Real Minecraft execution and screenshot capture (foundation complete)
+
+**Goal:** move from constructed runtime commands and synthetic images to a real modded
+Minecraft client process and real screenshots, without weakening the default isolation
+boundary.
+
+Implemented foundation:
+- `runtime.backend` selects `container` (default) or `host`. Host preparation and launch
+  require `runtime.allow_host_execution = true` and explicit `--approve`.
+- The host command is fixed by the tool: `./gradlew --offline --no-daemon runClient` or
+  `runServer` inside the runtime snapshot. A client launch requires `runtime.display`.
+- The host process starts in a new session; the recorded PID is checked against
+  `/proc/<pid>/cmdline` (exact wrapper path plus task) before status or stop. Stop sends
+  process-group `SIGTERM`, then `SIGKILL` after the grace period.
+- `mcai runtime capture` requires a running host client, a non-empty X11 display, and
+  `xdotool`. It sends F2, waits for a new PNG/JPEG, validates it with the Phase 5
+  header-only loader, records SHA-256/dimensions/size, and retains a copy under the
+  runtime root.
+- `mcai runtime analyze` passes validated runtime screenshots to the Phase 5 vision
+  service. `mcai runtime launch --capture` captures after a configurable delay.
+- Optional mod JARs can be copied into the snapshot's `run/mods/` before launch.
+- `mcai runtime inspect/prepare/launch/status/stop/report` are backend-aware and report
+  host PID/capture/vision fields without claiming a Minecraft launch or world that the
+  evidence does not prove.
+
+Acceptance criteria:
+- A real trusted Forge/NeoForge project with a working Gradle wrapper, JDK, X11 display,
+  and `xdotool` can launch a client, capture a screenshot, and pass it to vision.
+  **Not verified:** this environment has no Java/JDK, Gradle, X11/Xvfb, or `xdotool`, and
+  no runnable mod project.
+- The tool refuses host execution without both the config flag and `--approve`.
+  **Implemented and tested.**
+- PID identity and process-group stop are safe against PID reuse. **Implemented with
+  controlled fake wrappers; not exercised against a real Minecraft process.**
+- Screenshots are real image files with recorded provenance, not synthetic claims.
+  **Implemented and tested with fake `xdotool` writing real PNG bytes.**
+
+Risks: host execution is not a sandbox; X11/Minecraft automation is timing-sensitive;
+a client may not reach a world without manual interaction. Mitigation: default to
+containers, require explicit host approval, keep capture opt-in, verify process identity,
+and preserve the conservative evidence rules.
+
+### Phase 7 — Autonomous experiment loop and memory
 
 **Goal:** close the loop and learn across runs.
 
@@ -521,7 +573,7 @@ Acceptance criteria:
 Risks: cost, loops, regressions. Mitigation: budgets, attempt caps, acceptance criteria,
 regression checks.
 
-### Phase 7 — Mobile control surface and hardening
+### Phase 8 — Mobile control surface and hardening
 
 **Goal:** make the system safe and usable from a phone.
 

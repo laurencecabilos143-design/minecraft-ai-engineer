@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import time
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +20,12 @@ from mcai.project.models import ProjectInfo
 
 from .environment import detect_runtime_environment, image_for_side
 from .evidence import collect_evidence
+from .host import (
+    host_launch_command,
+    host_process_running,
+    start_host_process,
+    stop_host_process,
+)
 from .isolation import (
     build_launch_command,
     build_status_command,
@@ -29,11 +36,13 @@ from .isolation import (
     validate_run_id,
 )
 from .models import RuntimeEnvironment, RuntimeReport, RuntimeRun, RuntimeStatus
+from .screenshots import capture_minecraft_screenshots
 
 _RUN_TIMESTAMP = "%Y%m%dT%H%M%S%fZ"
 _WORLD_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _CONTAINER_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{5,127}$")
 _EULA_RE = re.compile(r"(?im)^\s*eula\s*=\s*true\s*$")
+_MOD_JAR_MAX_BYTES = 250_000_000
 
 
 def _now() -> str:
@@ -67,6 +76,7 @@ class RuntimeService:
         runner: SafeCommandRunner | None = None,
         env: Mapping[str, str] | None = None,
         which: Callable[[str], str | None] | None = None,
+        vision_provider: object | None = None,
     ) -> None:
         self.project = project
         self.settings = settings
@@ -76,10 +86,15 @@ class RuntimeService:
         self.env = os.environ if env is None else env
         self.which = which
         self.runner = runner or SafeCommandRunner.from_settings(settings)
+        self.vision_provider = vision_provider
 
-    def inspect(self) -> RuntimeEnvironment:
+    def inspect(self, backend: str | None = None) -> RuntimeEnvironment:
         return detect_runtime_environment(
-            self.project, self.runtime, env=self.env, which=self.which
+            self.project,
+            self.runtime,
+            backend=backend,
+            env=self.env,
+            which=self.which,
         )
 
     def prepare(
@@ -89,13 +104,23 @@ class RuntimeService:
         world_name: str = "mcai-test",
         seed: str = "0",
         accept_eula: bool = False,
+        backend: str | None = None,
+        mod_jars: tuple[str | Path, ...] = (),
     ) -> RuntimeRun:
         if side not in {"client", "server"}:
             raise RuntimeFailure(f"unsupported runtime side: {side}")
+        selected_backend = str(backend or self.runtime.backend).strip().lower()
+        if selected_backend not in {"container", "host"}:
+            raise RuntimeFailure(f"unsupported runtime backend: {selected_backend}")
+        if selected_backend == "host" and not self.runtime.allow_host_execution:
+            raise RuntimeFailure(
+                "host execution is disabled; set runtime.allow_host_execution = true "
+                "before preparing a host run"
+            )
         world_name = _validate_world_name(world_name)
         seed = _validate_seed(seed)
         ensure_separate_runtime_root(self.root, self.project.root)
-        environment = self.inspect()
+        environment = self.inspect(selected_backend)
         run_id = self._new_run_id()
         runtime_dir = self.runs_root / run_id
         snapshot = runtime_dir / "project"
@@ -114,6 +139,7 @@ class RuntimeService:
                     )
             else:
                 (snapshot / "run" / "screenshots").mkdir(parents=True, exist_ok=True)
+            copied_mods = self._copy_mod_jars(snapshot, mod_jars)
         except OSError as exc:
             raise RuntimeFailure(
                 f"cannot prepare runtime directory {runtime_dir}: {exc}"
@@ -125,6 +151,15 @@ class RuntimeService:
                 "Minecraft EULA is not accepted in this runtime; launch will refuse "
                 "until `mcai runtime prepare --accept-eula` is used."
             )
+        if selected_backend == "container" and self.runtime.capture_screenshots:
+            warnings.append(
+                "runtime.capture_screenshots currently requires the host backend; "
+                "container screenshot capture is not implemented."
+            )
+        if selected_backend == "host":
+            command = host_launch_command(snapshot, side, self.runtime)
+        else:
+            command = launch_inside_command(side, self.runtime.launch_timeout_seconds)
         run = RuntimeRun(
             run_id=run_id,
             project_name=self.project.name,
@@ -135,19 +170,19 @@ class RuntimeService:
             side=side,
             world_name=world_name,
             seed=seed,
-            image=image_for_side(environment, side),
-            engine=environment.container_engine.name,
+            image="" if selected_backend == "host" else image_for_side(environment, side),
+            engine="host" if selected_backend == "host" else environment.container_engine.name,
             container_name=container_name(run_id),
             runtime_dir=str(runtime_dir),
             project_snapshot="project",
-            command=launch_inside_command(
-                side, self.runtime.launch_timeout_seconds
-            ),
+            command=command,
             state="prepared",
             created_at=_now(),
             updated_at=_now(),
             warnings=tuple(dict.fromkeys(warnings)),
             errors=environment.errors,
+            backend=selected_backend,
+            mod_jars=copied_mods,
         )
         self._save_run(run)
         return run
@@ -158,6 +193,7 @@ class RuntimeService:
         *,
         approve: bool = False,
         timeout: float | None = None,
+        capture: bool = False,
     ) -> RuntimeRun:
         if not approve:
             raise RuntimeFailure(
@@ -165,14 +201,20 @@ class RuntimeService:
                 "long-running Minecraft process"
             )
         run = self.load_run(run_id)
-        if run.state in {"starting", "container_started", "running"}:
+        if run.state in {
+            "starting",
+            "container_started",
+            "running",
+            "process_started",
+        }:
             raise RuntimeFailure(f"runtime run is already active: {run.state}")
-        environment = self.inspect()
+        if capture and (run.backend != "host" or run.side != "client"):
+            raise RuntimeFailure(
+                "screenshot capture currently requires a host-backend client run"
+            )
+        environment = self.inspect(run.backend)
         if environment.errors:
             raise RuntimeFailure("; ".join(environment.errors))
-        image = image_for_side(environment, run.side)
-        if not image:
-            raise RuntimeFailure(f"no container image configured for runtime.{run.side}")
         if run.side == "server":
             eula = Path(run.runtime_dir) / run.project_snapshot / "run" / "eula.txt"
             try:
@@ -184,6 +226,11 @@ class RuntimeService:
                     "Minecraft EULA is not accepted in this runtime; re-run "
                     "`mcai runtime prepare --side server --accept-eula`"
                 )
+        if run.backend == "host":
+            return self._launch_host(run, environment, capture=capture)
+        image = image_for_side(environment, run.side)
+        if not image:
+            raise RuntimeFailure(f"no container image configured for runtime.{run.side}")
         command = build_launch_command(
             environment.container_engine, image, run, self.runtime
         )
@@ -222,8 +269,178 @@ class RuntimeService:
         self._save_run(updated)
         return updated
 
+    def _launch_host(
+        self,
+        run: RuntimeRun,
+        environment: RuntimeEnvironment,
+        *,
+        capture: bool,
+    ) -> RuntimeRun:
+        config = next(
+            (item for item in environment.launch_configs if item.side == run.side),
+            None,
+        )
+        if config is not None and not config.available:
+            raise RuntimeFailure(config.reason)
+        process = start_host_process(
+            run,
+            self.runtime,
+            self.runner.policy,
+        )
+        updated = replace(
+            run,
+            state="process_started",
+            pid=process.pid,
+            engine="host",
+            command=process.command,
+            launched_at=_now(),
+            updated_at=_now(),
+            errors=(),
+            capture_status="pending" if capture else "not_requested",
+            capture_notes=(),
+        )
+        self._save_run(updated)
+        if not capture:
+            return updated
+        time.sleep(self.runtime.capture_start_delay_seconds)
+        try:
+            return self.capture(updated.run_id)
+        except Exception as exc:
+            try:
+                stop_host_process(
+                    updated.pid,
+                    updated,
+                    grace_seconds=self.runtime.shutdown_grace_seconds,
+                )
+            except RuntimeFailure:
+                pass
+            current = self.load_run(updated.run_id)
+            self._save_run(
+                replace(
+                    current,
+                    state="failed",
+                    updated_at=_now(),
+                    capture_status="failed",
+                    errors=(*current.errors, str(exc)),
+                )
+            )
+            raise
+
+    def _which_tool(self, name: str) -> str | None:
+        if self.which is not None:
+            found = self.which(name)
+            if found:
+                return found
+        return shutil.which(name)
+
+    def capture(
+        self,
+        run_id: str | None = None,
+        *,
+        count: int = 1,
+        timeout: float | None = None,
+        interval: float | None = None,
+    ) -> RuntimeRun:
+        run = self.load_run(run_id)
+        if run.backend != "host":
+            raise RuntimeFailure("screenshot capture requires a host-backend run")
+        if run.side != "client":
+            raise RuntimeFailure("screenshot capture requires a client run")
+        if not host_process_running(run.pid, run):
+            raise RuntimeFailure("host Minecraft process is not running")
+        try:
+            records = capture_minecraft_screenshots(
+                run,
+                self.runtime,
+                runner=self.runner,
+                env=self.env,
+                which=self._which_tool,
+                count=count,
+                timeout=timeout,
+                interval=interval,
+            )
+        except RuntimeFailure as exc:
+            current = self.load_run(run.run_id)
+            self._save_run(
+                replace(
+                    current,
+                    capture_status="failed",
+                    capture_notes=(*current.capture_notes, str(exc)),
+                    updated_at=_now(),
+                )
+            )
+            raise
+        seen = {item.path for item in run.screenshots}
+        screenshots = (
+            *run.screenshots,
+            *(item for item in records if item.path not in seen),
+        )
+        updated = replace(
+            run,
+            screenshots=screenshots,
+            capture_status="captured",
+            capture_notes=(
+                "Screenshots were captured from the focused Minecraft client window "
+                "with the F2 key and validated as PNG/JPEG files.",
+            ),
+            updated_at=_now(),
+        )
+        self._save_run(updated)
+        return updated
+
     def status(self, run_id: str | None = None) -> RuntimeStatus:
         run = self.load_run(run_id)
+        if run.backend == "host":
+            if not run.pid:
+                return RuntimeStatus(
+                    run_id=run.run_id,
+                    state=run.state,
+                    engine="host",
+                    container_id=None,
+                    container_started=False,
+                    container_running=False,
+                    backend="host",
+                    process_started=False,
+                    process_running=False,
+                    message="host runtime has not been launched",
+                )
+            try:
+                running = host_process_running(run.pid, run)
+            except RuntimeFailure as exc:
+                return RuntimeStatus(
+                    run_id=run.run_id,
+                    state="unknown",
+                    engine="host",
+                    container_id=None,
+                    container_started=False,
+                    container_running=False,
+                    backend="host",
+                    process_id=run.pid,
+                    process_started=True,
+                    process_running=False,
+                    message=str(exc),
+                )
+            state = "running" if running else "exited"
+            status = RuntimeStatus(
+                run_id=run.run_id,
+                state=state,
+                engine="host",
+                container_id=None,
+                container_started=False,
+                container_running=False,
+                backend="host",
+                process_id=run.pid,
+                process_started=True,
+                process_running=running,
+                started_at=run.launched_at,
+                message=(
+                    "host Gradle/Minecraft process is running"
+                    if running
+                    else "host process is no longer running; exit code was not retained"
+                ),
+            )
+            self._save_run(replace(run, state=state, updated_at=_now()))
+            return status
         if not run.container_id:
             return RuntimeStatus(
                 run_id=run.run_id,
@@ -235,7 +452,11 @@ class RuntimeService:
                 message="runtime has not been launched",
             )
         engine = detect_runtime_environment(
-            self.project, self.runtime, env=self.env, which=self.which
+            self.project,
+            self.runtime,
+            backend=run.backend,
+            env=self.env,
+            which=self.which,
         ).container_engine
         if not engine.available:
             return RuntimeStatus(
@@ -319,10 +540,45 @@ class RuntimeService:
         timeout: float | None = None,
     ) -> RuntimeStatus:
         run = self.load_run(run_id)
+        if run.backend == "host":
+            stop_host_process(
+                run.pid,
+                run,
+                grace_seconds=(
+                    timeout
+                    if timeout is not None
+                    else self.runtime.shutdown_grace_seconds
+                ),
+            )
+            stopped = replace(
+                run,
+                state="stopped",
+                stopped_at=_now(),
+                updated_at=_now(),
+                errors=(),
+            )
+            self._save_run(stopped)
+            return RuntimeStatus(
+                run_id=run.run_id,
+                state="stopped",
+                engine="host",
+                container_id=None,
+                container_started=False,
+                container_running=False,
+                backend="host",
+                process_id=run.pid,
+                process_started=bool(run.pid),
+                process_running=False,
+                message="host process stop request completed",
+            )
         if not run.container_id:
             raise RuntimeFailure("runtime has no container to stop")
         engine = detect_runtime_environment(
-            self.project, self.runtime, env=self.env, which=self.which
+            self.project,
+            self.runtime,
+            backend=run.backend,
+            env=self.env,
+            which=self.which,
         ).container_engine
         if not engine.available:
             raise RuntimeFailure(engine.reason)
@@ -387,6 +643,10 @@ class RuntimeService:
             screenshots=evidence.screenshots,
             warnings=run.warnings,
             errors=run.errors,
+            backend=run.backend,
+            process_started=bool(run.pid),
+            capture_status=run.capture_status,
+            vision_report_path=run.vision_report_path,
         )
         report_path = runtime_dir / "runtime-report.json"
         report = replace(
@@ -403,6 +663,49 @@ class RuntimeService:
             )
         except OSError as exc:
             raise RuntimeFailure(f"cannot write runtime report: {exc}") from exc
+        return report
+
+    def analyze_screenshots(
+        self,
+        run_id: str | None = None,
+        *,
+        prompt: str | None = None,
+        output: str | Path | None = None,
+    ):
+        """Pass real runtime screenshots to the Phase 5 vision service."""
+        from mcai.vision.runtime import load_runtime_images, runtime_screenshots_from_dir
+        from mcai.vision.service import VisionService
+
+        run = self.load_run(run_id)
+        screenshots = runtime_screenshots_from_dir(run.runtime_dir)
+        images = load_runtime_images(screenshots, self.settings)
+        target = (
+            Path(output).expanduser()
+            if output is not None
+            else Path(run.runtime_dir) / "vision-report.json"
+        )
+        report = VisionService(
+            self.settings,
+            provider=self.vision_provider,
+            env=self.env,
+        ).analyze(
+            images,
+            prompt=prompt,
+            output=target,
+        )
+        runtime_dir = Path(run.runtime_dir).resolve()
+        try:
+            relative = Path(report.report_path).resolve().relative_to(runtime_dir)
+            report_path = relative.as_posix()
+        except ValueError:
+            report_path = Path(report.report_path).name
+        self._save_run(
+            replace(
+                run,
+                vision_report_path=report_path,
+                updated_at=_now(),
+            )
+        )
         return report
 
     def load_run(self, run_id: str | None = None) -> RuntimeRun:
@@ -466,6 +769,42 @@ class RuntimeService:
                 errors=(*run.errors, message.strip() or "runtime launch failed"),
             )
         )
+
+    @staticmethod
+    def _copy_mod_jars(
+        snapshot: Path, mod_jars: tuple[str | Path, ...]
+    ) -> tuple[str, ...]:
+        if not mod_jars:
+            return ()
+        mods_dir = snapshot / "run" / "mods"
+        mods_dir.mkdir(parents=True, exist_ok=True)
+        copied: list[str] = []
+        for index, item in enumerate(mod_jars, start=1):
+            raw = Path(item).expanduser()
+            try:
+                resolved = raw.resolve(strict=True)
+            except OSError as exc:
+                raise RuntimeFailure(f"mod JAR not found: {raw}") from exc
+            if not resolved.is_file():
+                raise RuntimeFailure(f"mod JAR is not a file: {raw}")
+            if resolved.suffix.lower() != ".jar":
+                raise RuntimeFailure(f"mod JAR must end with .jar: {raw}")
+            size = resolved.stat().st_size
+            if size <= 0:
+                raise RuntimeFailure(f"mod JAR is empty: {raw}")
+            if size > _MOD_JAR_MAX_BYTES:
+                raise RuntimeFailure(
+                    f"mod JAR is too large ({size} bytes); limit is "
+                    f"{_MOD_JAR_MAX_BYTES}"
+                )
+            stem = re.sub(r"[^A-Za-z0-9_.-]", "_", resolved.stem)[:100] or "mod"
+            target = mods_dir / f"mod-{index:02d}-{stem}.jar"
+            try:
+                shutil.copy2(resolved, target)
+            except OSError as exc:
+                raise RuntimeFailure(f"cannot copy mod JAR {raw}: {exc}") from exc
+            copied.append(target.relative_to(snapshot).as_posix())
+        return tuple(copied)
 
     @staticmethod
     def _copy_project(source: Path, target: Path) -> None:

@@ -519,6 +519,56 @@ def test_runtime_rejects_unsafe_network_and_memory(tmp_path):
             load_settings(path, env={})
 
 
+def test_runtime_host_and_capture_config_and_env_overrides(tmp_path):
+    path = _write_config(
+        tmp_path,
+        f"""
+[runtime]
+backend = "host"
+allow_host_execution = true
+display = ":99"
+capture_screenshots = true
+capture_start_delay_seconds = 2
+capture_timeout_seconds = 30
+capture_interval_seconds = 1
+max_screenshots = 2
+runtime_root = "{tmp_path / 'runtime'}"
+""",
+    )
+    settings = load_settings(
+        path,
+        env={
+            "MCAI_RUNTIME_BACKEND": "container",
+            "MCAI_RUNTIME_ALLOW_HOST": "false",
+            "MCAI_RUNTIME_DISPLAY": ":101",
+            "MCAI_RUNTIME_CAPTURE": "false",
+            "MCAI_RUNTIME_CAPTURE_TIMEOUT": "45",
+            "MCAI_RUNTIME_MAX_SCREENSHOTS": "4",
+        },
+    )
+    assert settings.runtime.backend == "container"
+    assert settings.runtime.allow_host_execution is False
+    assert settings.runtime.display == ":101"
+    assert settings.runtime.capture_screenshots is False
+    assert settings.runtime.capture_start_delay_seconds == 2.0
+    assert settings.runtime.capture_timeout_seconds == 45.0
+    assert settings.runtime.capture_interval_seconds == 1.0
+    assert settings.runtime.max_screenshots == 4
+    assert settings.to_dict()["runtime"]["backend"] == "container"
+    assert settings.to_dict()["runtime"]["display"] == ":101"
+
+
+def test_runtime_rejects_unsafe_backend_and_display(tmp_path):
+    for body in (
+        '[runtime]\nbackend = "shell"\n',
+        '[runtime]\ndisplay = ":0; rm -rf /"\n',
+        '[runtime]\nmax_screenshots = 0\n',
+    ):
+        path = _write_config(tmp_path, body)
+        with pytest.raises(ConfigError):
+            load_settings(path, env={})
+
+
 def test_vision_defaults_and_serialization():
     settings = Settings()
     assert settings.vision.provider == "none"
