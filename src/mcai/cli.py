@@ -16,6 +16,7 @@ from mcai.errors import (
     ExecutionError,
     KnowledgeError,
     ProjectError,
+    RuntimeFailure,
 )
 from mcai.execution import SafeCommandRunner
 from mcai.knowledge.cli import (
@@ -28,6 +29,7 @@ from mcai.knowledge.cli import (
 )
 from mcai.build.cli import handle_build, register_build_subparser
 from mcai.logging import configure_logging
+from mcai.runtime.cli import handle_runtime, register_runtime_subparser
 from mcai.project.cli import (
     handle_code,
     handle_project,
@@ -101,6 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_project_subparser(subparsers)
     register_code_subparser(subparsers)
     register_build_subparser(subparsers)
+    register_runtime_subparser(subparsers)
     return parser
 
 
@@ -183,6 +186,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.subcommand == "build":
             configure_logging(settings)
             return handle_build(args, settings)
+        if args.subcommand == "runtime":
+            configure_logging(settings)
+            return handle_runtime(args, settings)
     except (
         BuildError,
         ConfigError,
@@ -190,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         ExecutionError,
         KnowledgeError,
         ProjectError,
+        RuntimeFailure,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

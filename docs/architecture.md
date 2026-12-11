@@ -2,20 +2,26 @@
 
 > **Status: partially implemented.** The Phase 0 control-plane foundation, the
 > Phase 1b/1c/1d knowledge and research foundation, the Phase 2 code-intelligence
-> foundation, and the Phase 3 safe-build foundation are implemented in `src/mcai/`:
-> real source connectors, SQLite FTS5 + hybrid vector retrieval, replaceable embedding
-> providers, query-aware ranking, cited answers, provenance, version filters, grounded
-> LLM answer generation, Gradle/Java project detection, structural Java parsing/indexing,
-> path-confined approved edits, Java/Gradle compatibility checks, allowlisted Gradle
-> execution through the safe runner, retained logs/reports, and structured compiler
-> diagnostics. The default vector provider is offline lexical feature hashing, not a
-> neural semantic model. The default LLM provider is `none`, so `mcai ask` returns the
-> deterministic extractive answer unless an OpenAI-compatible provider and environment
-> key are configured. The Java parser is navigation-grade, not tree-sitter or a compiler
-> front end. The build layer is a host-runner foundation, not a sandbox; JDK/Gradle are
-> absent from this environment, so no real mod has been compiled here. The remaining
-> components below — tree-sitter/API catalog, coder agent, containerized builds and the
-> automated fix loop, runtime, vision, memory, and interfaces — remain planned. See
+> foundation, the Phase 3 safe-build foundation, and the Phase 4 container-only runtime
+> foundation are implemented in `src/mcai/`: real source connectors, SQLite FTS5 +
+> hybrid vector retrieval, replaceable embedding providers, query-aware ranking, cited
+> answers, provenance, version filters, grounded LLM answer generation, Gradle/Java
+> project detection, structural Java parsing/indexing, path-confined approved edits,
+> Java/Gradle compatibility checks, allowlisted Gradle execution through the safe
+> runner, retained logs/reports, structured compiler diagnostics, Java/launch/container
+> inspection, project snapshots outside the source tree, network-isolated container
+> command construction, lifecycle management, and conservative evidence reports. The
+> default vector provider is offline lexical feature hashing, not a neural semantic
+> model. The default LLM provider is `none`, so `mcai ask` returns the deterministic
+> extractive answer unless an OpenAI-compatible provider and environment key are
+> configured. The Java parser is navigation-grade, not tree-sitter or a compiler front
+> end. The build layer is a host-runner foundation, not a sandbox; JDK/Gradle are absent
+> from this environment, so no real mod has been compiled here. The runtime layer is
+> container-only, but the Docker daemon is unavailable, no runtime image is bundled, and
+> no Minecraft client/server or world has been launched here; runtime tests use
+> controlled fake container engines. The remaining components below — tree-sitter/API
+> catalog, coder agent, containerized builds and the automated fix loop, real Minecraft
+> execution, vision, memory, and interfaces — remain planned. See
 > [`development-plan.md`](development-plan.md) for the build order and live status.
 
 ## 1. Purpose and scope
@@ -246,6 +252,59 @@ retained under `.mcai/build/runs/<UTC timestamp>/` with `stdout.log`, `stderr.lo
 `.mcai/build/environment.json`; it does not edit project configuration. `mcai build
 clean` requires `--approve`.
 
+#### 4.1.5 Implemented isolated-runtime foundation (Phase 4)
+
+| Module | Responsibility |
+|---|---|
+| `mcai.runtime.models` | Java installation, launch config, container engine, runtime environment/run/status, evidence, world state, and report records. |
+| `mcai.runtime.environment` | Host Java discovery, Forge 1.20.1 / NeoForge 1.21.1 launch-config checks, container engine detection, image presence, and missing runtime dependency reporting. |
+| `mcai.runtime.isolation` | Runtime-root separation, fixed in-container commands, detached container command construction, network/read-only/resource/wall-clock limits, status/stop commands, and run-id validation. |
+| `mcai.runtime.service` | Project snapshot preparation, EULA/world metadata, approval-gated launch, container status/stop, retained `run.json`, and report orchestration. |
+| `mcai.runtime.evidence` | Bounded log/crash/screenshot collection, conservative Minecraft-start detection, loaded-mod parsing, and verified/unverified world-state detection. |
+| `mcai.runtime.cli` | `mcai runtime inspect/prepare/launch/status/stop/report`. |
+
+```mermaid
+flowchart LR
+    P[Selected --project root] --> I[Inspect Java + launch configs + engine + image]
+    I -->|prepare| S[Snapshot project into separate runtime root]
+    S --> W[Server properties + optional EULA in snapshot]
+    W --> L[Container-only detached launch]
+    L --> C[Docker/Podman container]
+    C --> E[Logs, crash reports, world data, screenshots]
+    E --> R[Conservative runtime report]
+    L -->|--approve| A[Approval gate]
+```
+
+`mcai runtime prepare` copies the project into `runtime_root/runs/<id>/project`,
+excluding VCS metadata, build outputs, and existing runtime data. The source project is
+not modified. Server preparation writes `run/server.properties` and, only with
+`--accept-eula`, `run/eula.txt` in the snapshot. Client preparation creates a screenshot
+directory but does not automate client world loading.
+
+`mcai runtime launch` requires `--approve` and refuses if the project wrapper, runtime
+image, container engine, or supported target checks fail. It starts a detached container
+with `--network none`, `--read-only`, `--memory`, `--memory-swap`, `--cpus`,
+`--pids-limit`, `--cap-drop ALL`, `no-new-privileges`, a writable runtime-only volume,
+a non-root user where supported, and an in-container GNU `timeout` wall-clock limit.
+The source project is not mounted. The fixed in-container command is
+`./gradlew --offline --no-daemon runServer` or
+`xvfb-run -a ./gradlew --offline --no-daemon runClient`; no model-generated command is
+accepted.
+
+`mcai runtime status` inspects the container through the allowlisted engine.
+`mcai runtime stop` sends a graceful `docker stop --time <grace>` request.
+`mcai runtime report` never claims Minecraft started merely because a container started:
+`minecraft_started` requires log markers, and `world.generated` requires both a
+non-empty `level.dat` and world-generation log markers. `world.loaded` additionally
+requires a world-ready log marker. Screenshots are collected as files only; vision
+analysis remains Phase 5.
+
+The runtime layer is a container-only architecture, not proof that a real container
+works here. Docker daemon access is unavailable in this environment, no runtime image is
+bundled, and the tests use controlled fake container engines. Real image construction,
+Xvfb/Mesa client automation, GameTest integration, and fixed-seed reproducibility remain
+planned.
+
 ### 4.2 Agent roles
 
 Each agent has a narrow responsibility and a scoped context window. The orchestrator
@@ -322,16 +381,25 @@ outputs, duration, and cost.
 
 #### Minecraft runtime
 
+- **Implemented foundation:** Java/launch/container inspection, separate project
+  snapshots, container-only launch command construction, approval-gated detached launch,
+  status/stop lifecycle, and conservative evidence reports. The fixed commands are
+  `runServer` and `runClient`; the server path writes `server.properties` into the
+  snapshot. `--network none`, read-only root, resource/PID limits, dropped capabilities,
+  and an in-container wall-clock timeout are enforced in the constructed command.
 - **Server-side world generation:** a dedicated server is the fastest, most
   deterministic way to exercise terrain generation for a fixed seed. Used for biome
-  maps, heightmaps, and structural checks.
-- **Headless client:** the client runs under Xvfb with Mesa software rendering
-  (llvmpipe) to produce screenshots without a GPU. A GPU-backed runner is an optional
-  acceleration path.
+  maps, heightmaps, and structural checks. The current report verifies a world only when
+  `level.dat` and world-generation log markers are present.
+- **Headless client:** the client command uses `xvfb-run`; the runtime image must supply
+  Xvfb, Mesa/llvmpipe, and a pre-populated Gradle cache because network access is
+  disabled. Scripted viewpoints and screenshot automation remain planned.
 - **Test harness:** automated world creation, fixed seeds, scripted teleport/fly,
-  controlled time/weather, and the `GameTest` framework for deterministic assertions.
+  controlled time/weather, and the `GameTest` framework for deterministic assertions
+  remain planned. Client world loading is explicitly manual in this phase.
 - **Evidence:** logs, crash reports, world data, and screenshots are captured as
-  artifacts for each run.
+  artifacts for each run. Loaded-mod and startup claims come only from log markers;
+  screenshots are not analyzed yet.
 
 #### Vision analysis
 
@@ -372,12 +440,18 @@ flowchart TB
     Runner --> Sandbox
 ```
 
-- Non-root user, ephemeral workspace, read-only toolchain layers where possible.
-- CPU, memory, disk, and wall-clock quotas per run; runaway processes are killed.
-- Network egress restricted to allowlisted artifact and documentation hosts.
-- Secrets injected as environment variables or a secret store, never written into the
-  workspace.
-- Containers are discarded after each experiment; only declared artifacts persist.
+- Non-root user where the host supports UID/GID mapping; read-only container root.
+- CPU, memory, and PID limits per run; an in-container GNU `timeout` enforces wall-clock
+  duration, and the control plane can stop the container gracefully.
+- Network isolation is `--network none` in Phase 4. Egress allowlists for artifact
+  provisioning are a future image/cache concern, not a runtime network mode.
+- Only the runtime directory is mounted writable; source projects are snapshotted, not
+  mounted. Secrets are not passed into the runtime command.
+- Containers use `--rm`; runtime logs, crash reports, world data, and screenshots persist
+  in the runtime directory for reports.
+- The current implementation is a command-construction and lifecycle foundation. The
+  Docker daemon is unavailable here, no runtime image is bundled, and no real container
+  has been launched.
 
 ### 4.5 Memory and data model
 
@@ -461,7 +535,7 @@ For a terrain/biome request, criteria may include:
 | Java parsing | tree-sitter-java | Fast structural indexing |
 | Build | Gradle wrapper, ModDevGradle / ForgeGradle | Standard Forge/NeoForge toolchains |
 | Runtime | Dedicated server + Xvfb/Mesa client | Deterministic worldgen plus screenshots |
-| Containers | Docker with quotas and egress rules | Isolation and reproducibility |
+| Containers | Docker or Podman with quotas and network isolation | Isolation and reproducibility; Phase 4 constructs commands but has not launched a real image here |
 | Interface | Responsive PWA + chat bot | Mobile-first operation |
 
 These are starting points, not commitments. Phase 0 and Phase 1 use only the Python
@@ -493,9 +567,11 @@ or logged), bounded embedding responses, and an extractive composer that treats
 retrieved text as data and never executes it. Phase 3 adds build-specific guardrails:
 explicit task allowlists, project-confined execution, wrapper preference, approval for
 `clean`, redacted build logs/reports, and conservative success confirmation. It does
-not add container isolation; that remains required for real untrusted builds. Container
-isolation and egress proxy
-enforcement remain planned.
+not add container isolation; that remains required for real untrusted builds. Phase 4
+adds a container-only runtime command path with network isolation, read-only root,
+resource/PID limits, a wall-clock timeout, dropped capabilities, and a runtime-only
+writable volume. The runtime image, real Docker/Podman execution, egress provisioning,
+and screenshot automation remain unverified or planned.
 
 ## 8. Observability
 

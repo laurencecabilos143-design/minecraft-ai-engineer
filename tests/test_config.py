@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -459,3 +460,60 @@ def test_unknown_llm_key_raises(tmp_path):
     path = _write_config(tmp_path, "[llm]\nbogus = 1\n")
     with pytest.raises(ConfigError, match="unknown llm config keys"):
         load_settings(path, env={})
+
+
+def test_runtime_defaults():
+    settings = Settings()
+    assert settings.runtime.container_engine == "auto"
+    assert settings.runtime.runtime_root == Path("data/runtime")
+    assert settings.runtime.network == "none"
+    assert settings.runtime.memory_limit == "4g"
+    assert settings.to_dict()["runtime"]["network"] == "none"
+
+
+def test_runtime_config_and_env_overrides(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    path = _write_config(
+        tmp_path,
+        f"""
+[runtime]
+container_engine = "podman"
+image_client = "client:test"
+image_server = "server:test"
+runtime_root = "{tmp_path / 'runtime'}"
+memory_limit = "2g"
+cpu_limit = 1.5
+pids_limit = 32
+network = "none"
+shutdown_grace_seconds = 5
+""",
+    )
+    settings = load_settings(
+        path,
+        env={
+            "MCAI_RUNTIME_ENGINE": "docker",
+            "MCAI_RUNTIME_MEMORY": "3g",
+            "MCAI_RUNTIME_CPUS": "2.5",
+            "MCAI_RUNTIME_SCREENSHOTS": "false",
+        },
+    )
+
+    assert settings.runtime.container_engine == "docker"
+    assert settings.runtime.image_client == "client:test"
+    assert settings.runtime.image_server == "server:test"
+    assert settings.runtime.runtime_root == tmp_path / "runtime"
+    assert settings.runtime.memory_limit == "3g"
+    assert settings.runtime.cpu_limit == 2.5
+    assert settings.runtime.pids_limit == 32
+    assert settings.runtime.shutdown_grace_seconds == 5
+    assert settings.runtime.screenshots is False
+
+
+def test_runtime_rejects_unsafe_network_and_memory(tmp_path):
+    for body in (
+        '[runtime]\nnetwork = "bridge"\n',
+        '[runtime]\nmemory_limit = "lots"\n',
+    ):
+        path = _write_config(tmp_path, body)
+        with pytest.raises(ConfigError):
+            load_settings(path, env={})

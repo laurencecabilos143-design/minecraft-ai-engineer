@@ -39,3 +39,5 @@ jobs:
           python -m mcai version
           python -m mcai build inspect --project tests/fixtures/forge_1_20_1 --json > /tmp/mcai-build-inspect.json
           python -m mcai build inspect --project tests/fixtures/neoforge_1_21_1 --json > /tmp/mcai-build-inspect-neoforge.json
+          python -m mcai runtime inspect --project tests/fixtures/forge_1_20_1 --json > /tmp/mcai-runtime-inspect.json
+          python -m mcai runtime inspect --project tests/fixtures/neoforge_1_21_1 --json > /tmp/mcai-runtime-inspect-neoforge.json

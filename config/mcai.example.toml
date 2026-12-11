@@ -6,7 +6,7 @@ log_format = "json"
 
 [execution]
 # Deny-by-default: every command is rejected until an executable is listed here.
-allowed_executables = ["java", "gradle", "gradlew", "git"]
+allowed_executables = ["java", "gradle", "gradlew", "git", "docker"]
 denied_executables = [
   "bash", "sh", "zsh", "fish",
   "sudo", "su",
@@ -69,3 +69,18 @@ max_tokens = 1200
 temperature = 0.2
 max_sources = 8
 max_source_chars = 4000
+
+[runtime]
+# Container-only Minecraft runtime. Docker/Podman must be allowlisted in
+# execution.allowed_executables before a launch can run.
+container_engine = "auto"          # auto, docker, or podman
+image_client = ""                  # required for client launch; provide your built image
+image_server = ""                  # required for server launch; provide your built image
+runtime_root = "data/runtime"      # must stay outside source projects
+memory_limit = "4g"
+cpu_limit = 2.0
+pids_limit = 256
+network = "none"                   # Phase 4 permits only network isolation
+launch_timeout_seconds = 900
+shutdown_grace_seconds = 30
+screenshots = true

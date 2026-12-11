@@ -435,6 +435,85 @@ class LLMSettings:
 
 
 @dataclass(frozen=True)
+class RuntimeSettings:
+    """Settings for isolated Minecraft runtime containers."""
+
+    container_engine: str = "auto"
+    image_client: str = ""
+    image_server: str = ""
+    runtime_root: Path = Path("data/runtime")
+    memory_limit: str = "4g"
+    cpu_limit: float = 2.0
+    pids_limit: int = 256
+    network: str = "none"
+    launch_timeout_seconds: float = 900.0
+    shutdown_grace_seconds: int = 30
+    screenshots: bool = True
+
+    def __post_init__(self) -> None:
+        engine = str(self.container_engine).strip().lower()
+        if engine not in {"auto", "docker", "podman"}:
+            raise ConfigError("runtime.container_engine must be auto, docker, or podman")
+        object.__setattr__(self, "container_engine", engine)
+        for field_name in ("image_client", "image_server"):
+            value = str(getattr(self, field_name) or "").strip()
+            if "\x00" in value:
+                raise ConfigError(f"runtime.{field_name} must not contain NUL bytes")
+            object.__setattr__(self, field_name, value)
+        object.__setattr__(
+            self, "runtime_root", _as_path(self.runtime_root, "runtime.runtime_root")
+        )
+        memory = str(self.memory_limit).strip().lower()
+        if not re.fullmatch(r"[1-9][0-9]*(?:[bkmg])?", memory):
+            raise ConfigError(
+                "runtime.memory_limit must be a positive Docker memory value such as 4g"
+            )
+        object.__setattr__(self, "memory_limit", memory)
+        cpu = float(self.cpu_limit)
+        if not math.isfinite(cpu) or cpu <= 0:
+            raise ConfigError("runtime.cpu_limit must be a positive finite number")
+        object.__setattr__(self, "cpu_limit", cpu)
+        object.__setattr__(
+            self, "pids_limit", _positive_int(self.pids_limit, "runtime.pids_limit")
+        )
+        network = str(self.network).strip().lower()
+        if network != "none":
+            raise ConfigError("runtime.network must be 'none' for isolation")
+        object.__setattr__(self, "network", network)
+        object.__setattr__(
+            self,
+            "launch_timeout_seconds",
+            _positive_number(
+                self.launch_timeout_seconds, "runtime.launch_timeout_seconds"
+            ),
+        )
+        object.__setattr__(
+            self,
+            "shutdown_grace_seconds",
+            _positive_int(
+                self.shutdown_grace_seconds, "runtime.shutdown_grace_seconds"
+            ),
+        )
+        if not isinstance(self.screenshots, bool):
+            raise ConfigError("runtime.screenshots must be a boolean")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "container_engine": self.container_engine,
+            "image_client": self.image_client,
+            "image_server": self.image_server,
+            "runtime_root": str(self.runtime_root),
+            "memory_limit": self.memory_limit,
+            "cpu_limit": float(self.cpu_limit),
+            "pids_limit": self.pids_limit,
+            "network": self.network,
+            "launch_timeout_seconds": float(self.launch_timeout_seconds),
+            "shutdown_grace_seconds": self.shutdown_grace_seconds,
+            "screenshots": self.screenshots,
+        }
+
+
+@dataclass(frozen=True)
 class Settings:
     """Resolved application settings."""
 
@@ -445,6 +524,7 @@ class Settings:
     knowledge: KnowledgeSettings = field(default_factory=KnowledgeSettings)
     embeddings: EmbeddingSettings = field(default_factory=EmbeddingSettings)
     llm: LLMSettings = field(default_factory=LLMSettings)
+    runtime: RuntimeSettings = field(default_factory=RuntimeSettings)
 
     def __post_init__(self) -> None:
         environment = str(self.environment).lower()
@@ -498,4 +578,5 @@ class Settings:
             "knowledge": self.knowledge.to_dict(),
             "embeddings": self.embeddings.to_dict(),
             "llm": self.llm.to_dict(),
+            "runtime": self.runtime.to_dict(),
         }

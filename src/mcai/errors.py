@@ -45,3 +45,7 @@ class ProjectError(McaiError):
 
 class BuildError(McaiError):
     """Raised when a build cannot be configured, executed, or reported safely."""
+
+
+class RuntimeFailure(McaiError):
+    """Raised when an isolated runtime cannot be prepared, launched, or managed."""

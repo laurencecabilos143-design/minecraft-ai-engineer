@@ -1,20 +1,23 @@
 # Installation and Usage
 
-> **Scope:** Phase 3 safe-build foundation. The control plane provides configuration,
-> structured logging, safe command execution, a version-aware knowledge base with FTS5
-> + hybrid vector retrieval, cited `mcai research`, grounded `mcai ask`, project/code
-> inspection and safe editing, and safe Gradle build inspection/execution. `mcai project
-> inspect/index` detects Gradle/Java projects, Forge/NeoForge versions, dependencies, mod
-> metadata, Java symbols, and relationships. `mcai code
-> explain/search/diff/apply/rollback` navigates source and applies path-confined,
-> explicitly approved edits with diffs and backups. `mcai build
+> **Scope:** Phase 4 isolated-runtime foundation. The control plane provides
+> configuration, structured logging, safe command execution, a version-aware knowledge
+> base with FTS5 + hybrid vector retrieval, cited `mcai research`, grounded `mcai ask`,
+> project/code inspection and safe editing, safe Gradle build inspection/execution, and a
+> container-only runtime layer. `mcai project inspect/index` detects Gradle/Java
+> projects, Forge/NeoForge versions, dependencies, mod metadata, Java symbols, and
+> relationships. `mcai code explain/search/diff/apply/rollback` navigates source and
+> applies path-confined, explicitly approved edits with diffs and backups. `mcai build
 > inspect/setup/run/clean/report` checks Java/Gradle compatibility, runs only allowlisted
 > Gradle tasks through the safe runner, retains logs/reports, and extracts diagnostics.
-> The default vector provider is offline feature hashing, not a neural semantic model;
-> the default LLM provider is `none`. The system does **not** generate Java, run an
-> autonomous fix loop, or launch Minecraft yet. The build runner is a guardrail, not a
-> container sandbox; real builds should run in an isolated container. See
-> [`development-plan.md`](development-plan.md).
+> `mcai runtime inspect/prepare/launch/status/stop/report` detects Java and launch
+> configurations, snapshots projects outside the source tree, constructs network-isolated
+> and resource-limited container commands, manages lifecycle, and collects evidence. The
+> default vector provider is offline feature hashing, not a neural semantic model; the
+> default LLM provider is `none`. The system does **not** generate Java, run an autonomous
+> fix loop, or launch Minecraft on the host. No runtime image is bundled, the Docker
+> daemon is unavailable here, and no real Minecraft launch or world generation has been
+> verified. See [`development-plan.md`](development-plan.md).
 
 ## Requirements
 
@@ -28,17 +31,21 @@
   variable named in `[embeddings]`
 - A grounded LLM provider is optional; its key is read from an environment variable
   named in `[llm]`
+- Docker or Podman and a configured runtime image are required only for
+  `mcai runtime launch`; they are not needed for inspection, preparation, or reports
 
 Java and Gradle are **not** required for installation, tests, knowledge commands, or
 `mcai build inspect/setup/report`. They are required for `mcai build run` and `mcai
 build clean`; the commands use the project Gradle wrapper when executable and otherwise
-fall back to `gradle` on `PATH`. Docker is not used by this phase. Xvfb/Mesa are only
-for the future runtime phase. Automatic YouTube fetching additionally needs the
-optional `youtube-transcript-api` package.
+fall back to `gradle` on `PATH`. The Phase 3 build commands are a guardrail, not a
+container sandbox.
 
-The Phase 3 build commands execute project Gradle logic through the safe runner. They
-are not a container sandbox. Run only trusted projects until container isolation is
-implemented, and do not treat a successful build as proof that the mod is correct.
+The Phase 4 runtime commands are container-only. They require a Docker or Podman
+executable that is allowlisted in `execution.allowed_executables`, a running daemon, and
+a configured runtime image (`runtime.image_client` and/or `runtime.image_server`). The
+image must provide the target JDK, the Gradle distribution/cache, and — for client
+launches — Xvfb and Mesa. No runtime image is bundled with this repository. Automatic
+YouTube fetching additionally needs the optional `youtube-transcript-api` package.
 
 ## Install
 
@@ -170,8 +177,8 @@ Allowed tasks are `help`, `tasks`, `projects`, `properties`, `dependencies`,
 `buildEnvironment`, `compileJava`, `compileTestJava`, `compileKotlin`,
 `compileTestKotlin`, `processResources`, `processTestResources`, `classes`,
 `testClasses`, `test`, `check`, `assemble`, `jar`, `build`, and `clean`. `runClient`
-and `runServer` are intentionally rejected because Minecraft launching is not part of
-this phase.
+and `runServer` remain rejected by `mcai build`; Minecraft launching uses the separate
+container-only `mcai runtime` path.
 
 Logs and reports are stored under `.mcai/build/runs/<UTC timestamp>/` as `stdout.log`,
 `stderr.log`, `report.json`, and `report.md`. They are gitignored with `.mcai/`.
@@ -183,6 +190,64 @@ storage. A build is reported successful only when Gradle exits `0` and prints
 `build.gradle`, `settings.gradle`, `gradle.properties`, or any other project
 configuration. Do not treat the bundled Forge/NeoForge fixtures as runnable mods; they
 are metadata/source samples.
+
+## Runtime quick start
+
+Runtime launch is container-only and approval-gated. The source project is copied into a
+runtime directory outside the project; it is never mounted into the container. Configure
+Docker/Podman and a runtime image first:
+
+```toml
+[execution]
+allowed_executables = ["gradlew", "gradle", "docker"]
+
+[runtime]
+container_engine = "auto"       # auto | docker | podman
+image_client = ""               # e.g. your pinned JDK + Xvfb/Mesa image
+image_server = ""               # e.g. your pinned JDK + Gradle-cache image
+runtime_root = "data/runtime"   # must stay outside every source project
+memory_limit = "4g"
+cpu_limit = 2.0
+pids_limit = 256
+network = "none"                # Phase 4 permits only none
+launch_timeout_seconds = 900
+shutdown_grace_seconds = 30
+screenshots = true
+```
+
+```bash
+# Detect Java installations, launch configs, engine, images, and missing dependencies.
+mcai runtime inspect --project /path/to/project
+mcai runtime inspect --project /path/to/project --json
+
+# Snapshot the project outside the source tree. Server preparation writes
+# run/server.properties and, only with this flag, run/eula.txt in the snapshot.
+mcai runtime prepare --project /path/to/project --side server \
+  --world testworld --seed 12345 --accept-eula
+
+# Launch is detached, requires --approve, and never runs Gradle/Minecraft on the host.
+mcai runtime launch --project /path/to/project --approve
+mcai runtime status --project /path/to/project
+mcai runtime stop --project /path/to/project
+
+# Collect logs, crash reports, loaded-mod evidence, world state, and screenshots.
+mcai runtime report --project /path/to/project
+mcai runtime report --project /path/to/project --json
+```
+
+`mcai runtime launch` builds the container command itself: `--network none`,
+`--read-only`, memory/CPU/PID limits, a wall-clock `timeout`, dropped capabilities,
+`no-new-privileges`, and only the runtime directory mounted writable. The fixed
+in-container commands are `./gradlew --offline --no-daemon runServer` and
+`xvfb-run -a ./gradlew --offline --no-daemon runClient`. The image must contain the
+Gradle distribution and dependencies because network access is disabled.
+
+A successful detached engine response is recorded as `container_started`, **not** as a
+Minecraft launch. `runtime report` marks `minecraft_started` only when logs contain
+startup markers, and marks a world generated only when a non-empty `level.dat` and
+world-generation log markers are present. Screenshots are collected as files; they are
+not analyzed yet. No real container or Minecraft world has been verified in this
+environment because the Docker daemon is unavailable and no runtime image is bundled.
 
 `bootstrap` fetches the curated catalog (34 source specs, expanded to 52 stored sources
 at the time of writing), stores 52 documents / 677 chunks with URLs and retrieval dates,
@@ -268,6 +333,19 @@ max_tokens = 1200
 temperature = 0.2
 max_sources = 8
 max_source_chars = 4000
+
+[runtime]
+container_engine = "auto"      # auto | docker | podman
+image_client = ""              # required for client launch
+image_server = ""              # required for server launch
+runtime_root = "data/runtime"  # must stay outside source projects
+memory_limit = "4g"
+cpu_limit = 2.0
+pids_limit = 256
+network = "none"               # Phase 4 permits only none
+launch_timeout_seconds = 900
+shutdown_grace_seconds = 30
+screenshots = true
 ```
 
 ### Environment overrides
@@ -313,6 +391,17 @@ max_source_chars = 4000
 | `MCAI_LLM_TEMPERATURE` | Sampling temperature (0–2). |
 | `MCAI_LLM_MAX_SOURCES` | Maximum numbered sources in the prompt. |
 | `MCAI_LLM_MAX_SOURCE_CHARS` | Maximum characters per source excerpt. |
+| `MCAI_RUNTIME_ENGINE` | `auto`, `docker`, or `podman`. |
+| `MCAI_RUNTIME_IMAGE_CLIENT` | Client runtime container image. |
+| `MCAI_RUNTIME_IMAGE_SERVER` | Server runtime container image. |
+| `MCAI_RUNTIME_ROOT` | Runtime artifact root; must stay outside source projects. |
+| `MCAI_RUNTIME_MEMORY` | Container memory limit, for example `4g`. |
+| `MCAI_RUNTIME_CPUS` | Container CPU limit. |
+| `MCAI_RUNTIME_PIDS` | Container PID limit. |
+| `MCAI_RUNTIME_NETWORK` | Runtime network mode; Phase 4 permits only `none`. |
+| `MCAI_RUNTIME_LAUNCH_TIMEOUT` | In-container Minecraft wall-clock timeout in seconds. |
+| `MCAI_RUNTIME_SHUTDOWN_GRACE` | Graceful container stop timeout in seconds. |
+| `MCAI_RUNTIME_SCREENSHOTS` | `true`/`false`; collect screenshot files in runtime reports. |
 
 ### Secrets
 
@@ -491,13 +580,20 @@ The connector never invents a transcript.
 | `mcai build run --project DIR [--task TASK ...] [--timeout S] [--offline] [--stacktrace] [--approve] [--json]` | Run allowlisted Gradle tasks through the safe runner; `clean` requires `--approve`. |
 | `mcai build clean --project DIR --approve [--timeout S] [--offline] [--stacktrace] [--json]` | Run the allowlisted `clean` task with explicit approval. |
 | `mcai build report --project DIR [--run ID] [--research] [--db PATH] [--json]` | Show the latest retained build report; optionally attach cited documentation. |
+| `mcai runtime inspect --project DIR [--json]` | Detect Java installations, client/server launch configs, container engine, images, and missing runtime dependencies. |
+| `mcai runtime prepare --project DIR [--side client\|server] [--world NAME] [--seed SEED] [--accept-eula] [--json]` | Snapshot the project into a separate runtime root and write world/EULA metadata only in the snapshot. |
+| `mcai runtime launch --project DIR [--run ID] --approve [--timeout S] [--json]` | Launch the prepared run in a detached, network-isolated, resource-limited container. |
+| `mcai runtime status --project DIR [--run ID] [--json]` | Query the container state; does not claim Minecraft startup. |
+| `mcai runtime stop --project DIR [--run ID] [--timeout S] [--json]` | Gracefully stop the container. |
+| `mcai runtime report --project DIR [--run ID] [--json]` | Collect logs, crash reports, loaded-mod evidence, conservative world state, and screenshots. |
 
 Exit codes:
 
-- `0` — command succeeded (for `build`, Gradle exited 0 and printed `BUILD SUCCESSFUL`).
+- `0` — command succeeded (for `build`, Gradle exited 0 and printed `BUILD SUCCESSFUL`;
+  for `runtime`, the container request or lifecycle operation completed).
 - `1` — `mcai build` completed but was not confirmed successful, or a retained report
   describes a failed build.
-- `2` — configuration, policy, project, or approval error.
+- `2` — configuration, policy, project, approval, or runtime preparation/launch error.
 - `124` — `mcai run` child timed out.
 - other — the child's exit code (signals map to `128 + signal`).
 
@@ -512,7 +608,8 @@ src/mcai/
 ├── knowledge/        # Connectors, FTS5 + hybrid store, embeddings, answer composer, catalog, CLI
 ├── llm/              # Provider interface, OpenAI-compatible client, grounded generation
 ├── project/          # Gradle detection, Java parser/index, safe edits, code CLI
-└── build/            # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
+├── build/            # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
+└── runtime/          # Java/launch inspection, container isolation, evidence, runtime CLI
 knowledge/            # Seed manifest and transcript excerpts
 data/                 # Local knowledge DB/cache (gitignored)
 tests/                # pytest suite
@@ -529,7 +626,9 @@ python -m compileall -q src  # syntax check
 
 The test suite uses real subprocesses rather than mocks for the execution layer. The
 knowledge tests use a local HTTP server and an injected GitHub transport, so they do
-not require internet access or a GitHub token.
+not require internet access or a GitHub token. Runtime tests use controlled fake
+Docker/Podman executables to exercise the real safe-runner and service code paths; no
+real Minecraft container is launched.
 
 ## Troubleshooting
 
@@ -567,3 +666,19 @@ not require internet access or a GitHub token.
   `mcai knowledge bootstrap`.
 - **Knowledge database locked** — close other `mcai knowledge` processes; SQLite uses
   WAL mode for concurrent reads.
+- **`runtime launch` says no container image is configured** — set
+  `runtime.image_client` and/or `runtime.image_server` to a pinned image that contains
+  the target JDK, Gradle distribution/cache, and Xvfb/Mesa for client runs.
+- **`runtime launch` says the container engine is unavailable** — install Docker or
+  Podman, allowlist it in `execution.allowed_executables`, and make sure its daemon is
+  running.
+- **`runtime launch` says the EULA is not accepted** — re-run `mcai runtime prepare`
+  with `--side server --accept-eula`; this writes `eula.txt` only in the runtime copy.
+- **`runtime report` shows `minecraft_started: false`** — the container may have
+  started, but no Minecraft startup log marker was found. Do not treat the container
+  start as proof that the game launched.
+- **`runtime report` shows `world.generated: false`** — a non-empty `level.dat` and
+  world-generation log markers were not both present. Check the logs and world path
+  before claiming world generation.
+- **`runtime_root must be separate`** — move `runtime.root` outside the source project;
+  runtime files are intentionally isolated from project source.

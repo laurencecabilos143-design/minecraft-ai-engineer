@@ -1,19 +1,26 @@
 # Development Plan
 
-> **Status: Phase 3 safe-build foundation complete.** The control plane, version-aware
-> knowledge base, replaceable embedding providers, hybrid retrieval, query-aware
-> ranking, cited `mcai research`, grounded `mcai ask`, a project/code layer, and a safe
-> build layer are implemented. Phase 3 adds Java/JDK and Gradle wrapper detection,
-> Forge 1.20.1 / NeoForge 1.21.1 Java checks, missing-dependency reporting, an explicit
-> Gradle task allowlist, safe-runner execution with timeouts and output limits, retained
-> redacted logs/reports, structured compiler/Gradle diagnostics, and optional cited
-> research for failures. The parser is navigation-grade, not tree-sitter or a compiler
-> front end. The build layer is a host-runner foundation, not a container sandbox;
-> JDK/Gradle are absent here, so no real mod has been compiled. The default LLM provider
+> **Status: Phase 4 isolated-runtime foundation complete.** The control plane,
+> version-aware knowledge base, replaceable embedding providers, hybrid retrieval,
+> query-aware ranking, cited `mcai research`, grounded `mcai ask`, a project/code layer,
+> a safe build layer, and a container-only runtime layer are implemented. Phase 3 adds
+> Java/JDK and Gradle wrapper detection, Forge 1.20.1 / NeoForge 1.21.1 Java checks,
+> missing-dependency reporting, an explicit Gradle task allowlist, safe-runner execution
+> with timeouts and output limits, retained redacted logs/reports, structured
+> compiler/Gradle diagnostics, and optional cited research for failures. Phase 4 adds
+> host Java/launch-config/container-engine inspection, project snapshots outside the
+> source tree, network-isolated and resource-limited container command construction,
+> approval-gated detached launch, status/stop lifecycle, and conservative evidence
+> reports for logs, crash reports, loaded mods, world state, and screenshots. The parser
+> is navigation-grade, not tree-sitter or a compiler front end. The build layer is a
+> host-runner foundation, not a container sandbox; JDK/Gradle are absent here, so no real
+> mod has been compiled. The runtime layer is container-only, but the Docker daemon is
+> unavailable, no runtime image is bundled, and no real Minecraft client/server or world
+> has been launched; runtime tests use controlled fake engines. The default LLM provider
 > is `none`, so basic answers need no model or paid key. Tree-sitter/API-catalog/coder
-> agent, containerized builds, the automated fix loop, runtime, vision, memory, and
-> autonomy remain **Planned** unless the status table says otherwise. Update this table
-> whenever a capability moves from planned to scaffolded to implemented.
+> agent, containerized builds, the automated fix loop, real Minecraft execution, vision,
+> memory, and autonomy remain **Planned** unless the status table says otherwise. Update
+> this table whenever a capability moves from planned to scaffolded to implemented.
 
 ## 1. Objective
 
@@ -42,7 +49,7 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `301 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `341 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
@@ -72,8 +79,14 @@ The system is operated primarily from a mobile phone.
 | Build | Containerized build image and egress-controlled execution | Planned | — |
 | Build | Real Forge/NeoForge template compilation in CI | Planned | No JDK/Gradle installed here; fixtures are samples |
 | Build | Automated build → fix → rebuild loop | Planned | — |
-| Runtime | Dedicated server worldgen harness | Planned | — |
-| Runtime | Headless client + screenshot capture | Planned | — |
+| Runtime | Java installations, launch configs, container engine/image, and dependency inspection | Implemented | `src/mcai/runtime/environment.py`, `tests/test_runtime_environment.py` |
+| Runtime | Separate project snapshot, world metadata, run records | Implemented | `src/mcai/runtime/service.py`, `tests/test_runtime_service.py` |
+| Runtime | Container-only launch command with network/read-only/resource/time limits | Implemented | `src/mcai/runtime/isolation.py`, `tests/test_runtime_isolation.py` |
+| Runtime | Approval-gated launch, status, graceful stop, and runtime reports | Implemented | `src/mcai/runtime/service.py`, `cli.py`, `tests/test_runtime_service.py`, `tests/test_runtime_cli.py` |
+| Runtime | Evidence parsing: logs, crashes, mods, world state, screenshots | Implemented | `src/mcai/runtime/evidence.py`, `tests/test_runtime_evidence.py` |
+| Runtime | Actual Docker/Podman launch, runtime image, and Minecraft world execution | Planned / unverified | Docker daemon unavailable; no runtime image bundled; fake-engine tests only |
+| Runtime | Dedicated server worldgen harness with real fixed-seed verification | Planned | — |
+| Runtime | Headless client + scripted screenshot capture | Planned | Client command uses `xvfb-run`; automation not implemented |
 | Vision | Screenshot analysis and reference diff | Planned | — |
 | Vision | Terrain problem diagnosis | Planned | — |
 | Autonomy | Experiment loop with budgets | Planned | — |
@@ -117,7 +130,7 @@ Acceptance criteria:
   controls are covered by tests.
 - No secrets are stored in configuration or emitted in logs.
 
-Status: **Complete** (301 local tests pass; GitHub Actions CI is green on Python 3.12
+Status: **Complete** (341 local tests pass; GitHub Actions CI is green on Python 3.12
 and 3.13).
 
 ### Phase 1/1b — Knowledge ingestion, hybrid retrieval, and cited research (complete)
@@ -169,7 +182,7 @@ Acceptance criteria:
   work with no key; remote embeddings are optional.
 
 Evidence:
-- 301 tests pass locally (`python -m pytest -q`).
+- 341 tests pass locally (`python -m pytest -q`).
 - Real corpus: 52 stored sources → 52 documents → 677 chunks; 677 `local-hash` vectors
   in the local schema-v2 database.
 - Real research checks: 1.21.1 NeoForge and 1.20.1 Forge queries returned loader-correct
@@ -357,7 +370,7 @@ Implemented foundation:
 - Success is reported only when Gradle exits `0` and prints `BUILD SUCCESSFUL`.
 
 Verified:
-- 301 tests pass locally, including Java compatibility, task restrictions, timeouts,
+- 341 tests pass locally, including Java compatibility, task restrictions, timeouts,
   output limits, failed/successful builds, path confinement, secret redaction, reports,
   and CLI behavior.
 - Tests use controlled fake Gradle wrappers; they do not claim a real mod compiled.
@@ -383,24 +396,54 @@ Risks: dependency availability, toolchain mismatch, arbitrary Gradle build logic
 Mitigation: pinned container/cache, task allowlist, explicit approval for destructive
 tasks, redaction, conservative success confirmation.
 
-### Phase 4 — Runtime and screenshots
+### Phase 4 — Runtime and screenshots (foundation complete)
 
 **Goal:** run the mod in a real world and capture evidence.
 
-Deliverables:
-- Dedicated server harness for deterministic world generation.
-- Headless client (Xvfb + Mesa) with scripted viewpoints.
-- Fixed seeds, controlled time/weather, teleport/fly scripting.
-- Artifact capture: logs, crash reports, world data, screenshots.
-- `GameTest` integration for deterministic assertions.
+Implemented foundation:
+- Host Java installation detection and Forge 1.20.1 / NeoForge 1.21.1 launch-config
+  detection (`runClient`, `runServer`, display requirement, world support).
+- Container engine and configured client/server image inspection.
+- Missing runtime dependency reporting: Java/JDK, project wrapper, container engine,
+  runtime image, and supported target.
+- `mcai runtime prepare` copies the project into a runtime root outside the source
+  project, creates server properties and optional EULA metadata in the snapshot, and
+  stores `run.json`.
+- `mcai runtime launch` requires `--approve` and constructs a detached Docker/Podman
+  command with `--network none`, `--read-only`, memory/CPU/PID limits, a wall-clock
+  `timeout`, `--cap-drop ALL`, `no-new-privileges`, and only the runtime directory
+  mounted writable. The source project is never mounted or executed on the host.
+- `mcai runtime status/stop` inspect and gracefully stop the container through the
+  allowlisted engine.
+- `mcai runtime report` collects logs, crash reports, loaded-mod log evidence,
+  conservative world state, and screenshot files. It does not claim Minecraft started
+  without log markers or a world generated without `level.dat` plus world log markers.
+- Tests cover startup failures, launch timeout, shutdown, resource/isolation arguments,
+  runtime-root separation, evidence collection, crash reports, version compatibility,
+  and CLI JSON.
+
+Remaining:
+- A pinned runtime image with JDK, Gradle cache, Xvfb, Mesa, and a controlled entrypoint.
+- Real Docker/Podman execution and daemon health verification in CI or a runner.
+- Scripted client world loading, viewpoints, teleport/fly, time/weather control.
+- Dedicated server fixed-seed worldgen assertions and `GameTest` integration.
+- Screenshot pixel analysis (Phase 5), not just file collection.
+- Egress provisioning before `--network none` execution.
 
 Acceptance criteria:
-- A test world launches headlessly and produces screenshots.
-- Worldgen output is reproducible for a fixed seed.
-- Crash reports and logs are captured as artifacts.
+- A test world launches headlessly and produces screenshots. **Not verified here:** no
+  Docker daemon or runtime image; tests use controlled fake engines.
+- Worldgen output is reproducible for a fixed seed. **Not verified:** no real world.
+- Crash reports and logs are captured as artifacts. **Implemented and tested with
+  synthetic runtime directories; real artifact capture awaits a real launch.**
 
-Risks: software rendering quality and speed, client automation complexity. Mitigation:
-server-side worldgen fallback, GPU runner option, robust scripting.
+Status: **Phase 4 foundation complete. Actual container execution, Minecraft launch,
+world generation, and screenshots remain unverified.**
+
+Risks: software rendering quality and speed, client automation complexity, image supply
+chain, daemon availability, and false evidence claims. Mitigation: container-only
+commands, fixed resource/network limits, conservative evidence rules, and mocked
+lifecycle tests until a real image is available.
 
 ### Phase 5 — Vision analysis and terrain diagnosis
 

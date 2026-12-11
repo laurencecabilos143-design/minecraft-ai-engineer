@@ -9,6 +9,7 @@ from mcai.config.models import (
     ExecutionPolicy,
     KnowledgeSettings,
     LLMSettings,
+    RuntimeSettings,
     Settings,
 )
 from mcai.config.secrets import (
@@ -27,6 +28,7 @@ __all__ = [
     "KnowledgeSettings",
     "LLMSettings",
     "REDACTED",
+    "RuntimeSettings",
     "Settings",
     "find_config_path",
     "get_secret",

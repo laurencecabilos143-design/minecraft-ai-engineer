@@ -14,6 +14,7 @@ from .models import (
     ExecutionPolicy,
     KnowledgeSettings,
     LLMSettings,
+    RuntimeSettings,
     Settings,
 )
 
@@ -23,7 +24,7 @@ DEFAULT_CONFIG_RELATIVE_PATH = Path("config") / "mcai.toml"
 _TOP_LEVEL_KEYS = frozenset(
     {
         "environment", "log_level", "log_format", "execution", "knowledge",
-        "embeddings", "llm",
+        "embeddings", "llm", "runtime",
     }
 )
 _EXECUTION_KEYS = frozenset(
@@ -60,6 +61,21 @@ _LLM_KEYS = frozenset(
         "temperature",
         "max_sources",
         "max_source_chars",
+    }
+)
+_RUNTIME_KEYS = frozenset(
+    {
+        "container_engine",
+        "image_client",
+        "image_server",
+        "runtime_root",
+        "memory_limit",
+        "cpu_limit",
+        "pids_limit",
+        "network",
+        "launch_timeout_seconds",
+        "shutdown_grace_seconds",
+        "screenshots",
     }
 )
 _KNOWLEDGE_KEYS = frozenset(
@@ -141,6 +157,7 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     knowledge = _section(result, "knowledge")
     embeddings = _section(result, "embeddings")
     llm = _section(result, "llm")
+    runtime = _section(result, "runtime")
 
     for env_name, key in (
         ("MCAI_ENVIRONMENT", "environment"),
@@ -279,7 +296,49 @@ def _apply_env(data: dict[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
             "MCAI_LLM_MAX_SOURCE_CHARS", env["MCAI_LLM_MAX_SOURCE_CHARS"]
         )
 
+    if "MCAI_RUNTIME_ENGINE" in env:
+        runtime["container_engine"] = _require_non_empty(
+            "MCAI_RUNTIME_ENGINE", env["MCAI_RUNTIME_ENGINE"]
+        )
+    if "MCAI_RUNTIME_IMAGE_CLIENT" in env:
+        runtime["image_client"] = env["MCAI_RUNTIME_IMAGE_CLIENT"]
+    if "MCAI_RUNTIME_IMAGE_SERVER" in env:
+        runtime["image_server"] = env["MCAI_RUNTIME_IMAGE_SERVER"]
+    if "MCAI_RUNTIME_ROOT" in env:
+        runtime["runtime_root"] = _require_non_empty(
+            "MCAI_RUNTIME_ROOT", env["MCAI_RUNTIME_ROOT"]
+        )
+    if "MCAI_RUNTIME_MEMORY" in env:
+        runtime["memory_limit"] = _require_non_empty(
+            "MCAI_RUNTIME_MEMORY", env["MCAI_RUNTIME_MEMORY"]
+        )
+    if "MCAI_RUNTIME_CPUS" in env:
+        runtime["cpu_limit"] = _parse_float(
+            "MCAI_RUNTIME_CPUS", env["MCAI_RUNTIME_CPUS"]
+        )
+    if "MCAI_RUNTIME_PIDS" in env:
+        runtime["pids_limit"] = _parse_int(
+            "MCAI_RUNTIME_PIDS", env["MCAI_RUNTIME_PIDS"]
+        )
+    if "MCAI_RUNTIME_NETWORK" in env:
+        runtime["network"] = _require_non_empty(
+            "MCAI_RUNTIME_NETWORK", env["MCAI_RUNTIME_NETWORK"]
+        )
+    if "MCAI_RUNTIME_LAUNCH_TIMEOUT" in env:
+        runtime["launch_timeout_seconds"] = _parse_float(
+            "MCAI_RUNTIME_LAUNCH_TIMEOUT", env["MCAI_RUNTIME_LAUNCH_TIMEOUT"]
+        )
+    if "MCAI_RUNTIME_SHUTDOWN_GRACE" in env:
+        runtime["shutdown_grace_seconds"] = _parse_int(
+            "MCAI_RUNTIME_SHUTDOWN_GRACE", env["MCAI_RUNTIME_SHUTDOWN_GRACE"]
+        )
+    if "MCAI_RUNTIME_SCREENSHOTS" in env:
+        runtime["screenshots"] = _parse_bool(
+            "MCAI_RUNTIME_SCREENSHOTS", env["MCAI_RUNTIME_SCREENSHOTS"]
+        )
+
     result["execution"] = execution
+    result["runtime"] = runtime
     result["knowledge"] = knowledge
     result["embeddings"] = embeddings
     result["llm"] = llm
@@ -319,6 +378,13 @@ def _build_settings(data: dict[str, Any]) -> Settings:
     unknown_llm = set(llm_raw) - _LLM_KEYS
     if unknown_llm:
         raise ConfigError("unknown llm config keys: " + ", ".join(sorted(unknown_llm)))
+
+    runtime_raw = _section(data, "runtime")
+    unknown_runtime = set(runtime_raw) - _RUNTIME_KEYS
+    if unknown_runtime:
+        raise ConfigError(
+            "unknown runtime config keys: " + ", ".join(sorted(unknown_runtime))
+        )
 
     execution = ExecutionPolicy(
         allowed_executables=_as_str_tuple(
@@ -448,6 +514,38 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         ),
     )
 
+    runtime = RuntimeSettings(
+        container_engine=_as_str(
+            runtime_raw.get("container_engine", "auto"), "runtime.container_engine"
+        ),
+        image_client=_as_str(
+            runtime_raw.get("image_client", ""), "runtime.image_client"
+        ),
+        image_server=_as_str(
+            runtime_raw.get("image_server", ""), "runtime.image_server"
+        ),
+        runtime_root=_as_path(
+            runtime_raw.get("runtime_root", "data/runtime"), "runtime.runtime_root"
+        ),
+        memory_limit=_as_str(
+            runtime_raw.get("memory_limit", "4g"), "runtime.memory_limit"
+        ),
+        cpu_limit=_as_float(runtime_raw.get("cpu_limit", 2.0), "runtime.cpu_limit"),
+        pids_limit=_as_int(runtime_raw.get("pids_limit", 256), "runtime.pids_limit"),
+        network=_as_str(runtime_raw.get("network", "none"), "runtime.network"),
+        launch_timeout_seconds=_as_float(
+            runtime_raw.get("launch_timeout_seconds", 900.0),
+            "runtime.launch_timeout_seconds",
+        ),
+        shutdown_grace_seconds=_as_int(
+            runtime_raw.get("shutdown_grace_seconds", 30),
+            "runtime.shutdown_grace_seconds",
+        ),
+        screenshots=_as_bool(
+            runtime_raw.get("screenshots", True), "runtime.screenshots"
+        ),
+    )
+
     return Settings(
         environment=_as_str(data.get("environment", "development"), "environment"),
         log_level=_as_str(data.get("log_level", "INFO"), "log_level"),
@@ -456,6 +554,7 @@ def _build_settings(data: dict[str, Any]) -> Settings:
         knowledge=knowledge,
         embeddings=embeddings,
         llm=llm,
+        runtime=runtime,
     )
 
 
@@ -463,6 +562,15 @@ def _require_non_empty(name: str, value: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f"{name} must not be empty")
     return value.strip()
+
+
+def _parse_bool(name: str, value: str) -> bool:
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ConfigError(f"{name} must be a boolean")
 
 
 def _split_csv(value: str) -> tuple[str, ...]:
@@ -501,6 +609,12 @@ def _as_float(value: Any, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ConfigError(f"{name} must be a number")
     return float(value)
+
+
+def _as_bool(value: Any, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigError(f"{name} must be a boolean")
+    return value
 
 
 def _as_int(value: Any, name: str) -> int:

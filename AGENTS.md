@@ -22,12 +22,13 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: safe Gradle build foundation (Phase 3)
+## 2. Current phase: isolated runtime foundation (Phase 4)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
 a version-aware knowledge/research system (`src/mcai/knowledge/`), grounded answer
 generation (`src/mcai/llm/`), a Phase 2 code-intelligence foundation
-(`src/mcai/project/`), and a Phase 3 safe-build foundation (`src/mcai/build/`). The
+(`src/mcai/project/`), a Phase 3 safe-build foundation (`src/mcai/build/`), and a
+Phase 4 container-only runtime foundation (`src/mcai/runtime/`). The
 code layer detects Gradle/Java projects, reads Forge/NeoForge versions and dependencies,
 parses Java structure without a compiler, indexes symbols and relationships,
 explains/search targets, and applies path-confined edits with unified diffs, backups,
@@ -41,6 +42,17 @@ wrapper when available, retains redacted logs and JSON/Markdown reports under
 locations. `mcai build report --research` can attach cited knowledge-base passages.
 `mcai build clean` requires `--approve`; `mcai build setup` writes only local metadata
 and never edits project configuration.
+
+The runtime layer detects host Java installations, Forge 1.20.1 / NeoForge 1.21.1
+client/server launch configurations, container engine presence, configured images, and
+missing runtime dependencies. `mcai runtime prepare` snapshots a project into a separate
+runtime root outside the source project and writes test-world metadata only into that
+snapshot. `mcai runtime launch` requires `--approve`, constructs a detached container
+command with `--network none`, `--read-only`, memory/CPU/PID limits, a wall-clock
+`timeout`, dropped capabilities, `no-new-privileges`, and a runtime-only writable volume,
+and never launches Gradle or Minecraft directly on the host. `mcai runtime status/stop`
+manage the container through the allowlisted engine. `mcai runtime report` collects
+bounded logs, crash reports, loaded-mod evidence, world state, and screenshots.
 
 The Java parser is a dependency-free structural parser, not a full compiler front end
 and not tree-sitter. It masks comments/literals and extracts packages, imports, types,
@@ -58,11 +70,20 @@ been tested with controlled fake Gradle wrappers; JDK/Gradle are absent from thi
 development environment, so it has **not** compiled a real Forge/NeoForge mod. The
 bundled Forge/NeoForge fixtures are metadata/source samples, not runnable mods.
 
+The runtime layer is also an operator-triggered foundation, not an autonomous loop. It
+has been tested with controlled fake container engines; the Docker daemon is unavailable
+here, no runtime image is bundled, and **no Minecraft client or server has been launched
+and no world has been generated or verified**. `mcai runtime launch` records
+`container_started` from a successful detached engine response; it does not claim that
+Minecraft started. `mcai runtime report` sets `minecraft_started` only from log markers
+and sets world generation only when both `level.dat` and world-generation log markers
+are present.
+
 **No autonomous Minecraft capability is implemented.** There is no code generation,
-automated build/fix loop, Minecraft runtime, vision, or memory yet. Never describe a
-planned capability as if it already works. `mcai ask` is a grounded research assistant;
-`mcai project`, `mcai code`, and `mcai build` are operator-driven tools, not an
-autonomous coding agent.
+automated build/fix loop, real Minecraft runtime, vision, or memory yet. Never describe
+a planned capability as if it already works. `mcai ask` is a grounded research assistant;
+`mcai project`, `mcai code`, `mcai build`, and `mcai runtime` are operator-driven tools,
+not an autonomous coding agent.
 
 When reporting status, always separate:
 
@@ -83,6 +104,7 @@ Keep the status table in [`docs/development-plan.md`](docs/development-plan.md) 
 - **Do not commit secrets, tokens, credentials, or large binaries.** `.env*`, keys,
   `data/`, and generated workspaces are ignored.
 - **Do not push to `main`/`master`** or open pull requests unless explicitly asked.
+  (This workspace's task instructions may explicitly request a push; follow those.)
 - **Truthfulness over optimism.** State clearly what was verified, what was assumed,
   and what is still untested.
 - **Mobile-first communication.** The primary operator uses a phone. Status updates
@@ -103,9 +125,14 @@ Keep the status table in [`docs/development-plan.md`](docs/development-plan.md) 
 All production or untrusted builds and Minecraft runs must happen in isolated
 containers. The Phase 3 `mcai build run` command is a guardrailed, operator-triggered
 foundation for trusted projects; it uses the safe command runner but is **not** a
-sandbox. Container isolation and egress control remain required before running
-untrusted projects or claiming production-safe builds. Do not run arbitrary
-third-party Gradle build scripts from an untrusted source.
+sandbox. The Phase 4 runtime layer is container-only: it constructs `docker`/`podman`
+commands with network isolation, read-only root, resource/PID limits, a wall-clock
+timeout, dropped capabilities, and only the runtime directory mounted writable. It does
+not execute Gradle or Minecraft on the host. However, no runtime image is bundled and no
+real container launch has been verified here, so do not claim production-safe isolation
+or actual gameplay. Egress control beyond `--network none` and image supply-chain
+hardening remain planned. Do not run arbitrary third-party Gradle build scripts from an
+untrusted source.
 
 - Network egress is allowlisted (Maven Central, NeoForged/Mojang artifact hosts,
   GitHub, documentation sites). No open internet from build/runtime containers.
@@ -166,7 +193,7 @@ minecraft-ai-engineer/
     ├── src/mcai/agents/       # Planner, researcher, coder, builder, tester, critic
     ├── src/mcai/tools/        # Research, code, build, runtime, vision, memory
     ├── src/mcai/memory/       # Episodic, semantic, and procedural memory
-    ├── src/mcai/runtime/      # Sandbox and Minecraft process management
+    ├── src/mcai/runtime/      # Container-only launch planning, lifecycle, evidence
     ├── src/mcai/interfaces/   # REST API, mobile PWA, chat integrations
     ├── sandbox/               # Container images (JDK, Gradle, Xvfb, Mesa)
     ├── workspaces/            # Generated mod projects (gitignored)
@@ -209,6 +236,10 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Build success requires Gradle exit 0 and a `BUILD SUCCESSFUL` marker | Prevents a zero exit or partial output from being reported as a successful compile. |
 | 2026-12-11 | `mcai build clean` requires `--approve`; `mcai build setup` writes only local metadata | Preserves the approval boundary for destructive build outputs and avoids unapproved project-config edits. |
 | 2026-12-11 | Phase 3 remains a host-runner foundation until container images exist | The runner is a guardrail, not a sandbox; real untrusted builds must wait for container isolation. |
+| 2026-12-11 | Phase 4 runtime commands are container-only and snapshot the project outside the source tree | Prevents host execution of untrusted mods, keeps source projects read-only, and makes runtime evidence independent of project state. |
+| 2026-12-11 | Runtime launch requires `--approve`; the command is detached and state is queried separately | Minecraft is long-running; approval and asynchronous status keep the mobile control plane responsive and auditable. |
+| 2026-12-11 | Runtime reports use conservative evidence rules: `minecraft_started` needs log markers and world generation needs `level.dat` plus world log markers | Prevents a successful container start from being reported as a successful Minecraft launch or generated world. |
+| 2026-12-11 | Runtime network policy is `none` only in Phase 4 | Removes accidental egress from game/test containers; image/cache provisioning must happen before launch. |
 
 ## 10. Known gaps
 
@@ -236,7 +267,13 @@ Append dated decisions here so future agents understand *why* things are the way
 - `mcai build report --research` can attach citations, but diagnostics are heuristic
   pattern matches, not a compiler front end. No automated fix loop exists.
 - No code-generation agent, automatic source discovery, autonomous build/fix loop,
-  Minecraft runtime, vision, memory store, or autonomous model integration yet.
+  real Minecraft runtime, vision, memory store, or autonomous model integration yet.
+- The runtime layer is container-only but has not launched a real container here:
+  Docker daemon is unavailable, no runtime image is bundled, and tests use controlled
+  fake engines. No Minecraft world or screenshot has been produced.
+- Runtime evidence collection is conservative and file/log based; it does not analyze
+  screenshot pixels, verify biome distribution, or prove that a world was generated by
+  the mod under test.
 - Vector search is brute-force over filtered stored embeddings; a vector index is future
   work for large corpora.
 - The knowledge database is local and gitignored; the curated catalog and provenance
