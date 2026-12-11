@@ -1,10 +1,12 @@
 # Development Plan
 
-> **Status: Phase 6 host-execution and screenshot-capture foundation complete.** The
-> control plane, version-aware knowledge base, replaceable embedding providers, hybrid
-> retrieval, query-aware ranking, cited `mcai research`, grounded `mcai ask`, a
-> project/code layer, a safe build layer, a container runtime layer, a vision-analysis
-> layer, and a host-execution/screenshot-capture layer are implemented. Phase 3 adds
+> **Status: Phase 7 bounded improvement-engine foundation implemented; live end-to-end
+> validation pending.** The control plane,
+> version-aware knowledge base, replaceable embedding providers, hybrid retrieval,
+> query-aware ranking, cited `mcai research`, grounded `mcai ask`, a project/code layer,
+> a safe build layer, a container runtime layer, a vision-analysis layer, a
+> host-execution/screenshot-capture layer, and a bounded improvement-engine layer are
+> implemented. Phase 3 adds
 > Java/JDK and Gradle wrapper detection, Forge 1.20.1 / NeoForge 1.21.1 Java checks,
 > missing-dependency reporting, an explicit Gradle task allowlist, safe-runner execution
 > with timeouts and output limits, retained redacted logs/reports, structured
@@ -18,7 +20,12 @@
 > observation/guess/problem reports, and `mcai vision inspect/analyze/compare/report`.
 > Phase 6 adds an explicit host backend, `/proc` PID identity checks, fixed Gradle
 > client/server launch, X11/`xdotool` F2 screenshot capture, validated screenshot
-> retention, and `mcai runtime capture/analyze` handoff to Phase 5.
+> retention, and `mcai runtime capture/analyze` handoff to Phase 5. Phase 7 adds
+> `mcai improve plan/review/apply/run/status/history/rollback`: project understanding,
+> cited planning, LLM proposal generation, path-scoped review with diffs and base hashes,
+> approval-gated transactional edits with backups and rollback, a bounded
+> build/correction loop, optional evaluation of existing Phase 6 screenshots through
+> Phase 5, and local JSON/Markdown experiment memory.
 >
 > The parser is navigation-grade, not tree-sitter or a compiler front end. The build
 > layer is a host-runner foundation, not a container sandbox; JDK/Gradle are absent here,
@@ -28,11 +35,13 @@
 > The host backend is tested with controlled fake wrappers and fake `xdotool`; no real
 > modded client, world, or screenshot has been produced here. The default LLM provider
 > is `none`, so basic answers need no model or paid key. Vision is tested only with
-> mocked providers; no live image model has processed a real screenshot. Tree-sitter/
-> API-catalog/coder agent, containerized builds, the automated fix loop, live client
-> automation, deterministic terrain metrics, memory, and autonomy remain **Planned**
-> unless the status table says otherwise. Update this table whenever a capability moves
-> from planned to scaffolded to implemented.
+> mocked providers; no live image model has processed a real screenshot. The Phase 7
+> loop is tested with fake LLM/build components and source fixtures; no real terrain task
+> has completed end-to-end. Tree-sitter/API-catalog, a proven coder agent, containerized
+> builds, a live validated fix loop, live client automation, deterministic terrain
+> metrics, a full memory service, and end-to-end autonomy remain **Planned** unless the
+> status table says otherwise. Update this table whenever a capability moves from
+> planned to scaffolded to implemented.
 
 ## 1. Objective
 
@@ -61,7 +70,7 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `405 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `442 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
@@ -111,8 +120,17 @@ The system is operated primarily from a mobile phone.
 | Vision | Live vision-model validation on real Minecraft screenshots | Planned / unverified | Mocked providers and synthetic images only |
 | Vision | Deterministic pixel/terrain metrics | Planned | Screenshot capture is implemented in the runtime layer |
 | Vision | Terrain problem diagnosis | Planned | Provider can propose problems; no deterministic classifier or validated defect test |
-| Autonomy | Experiment loop with budgets | Planned | — |
-| Memory | Episodic / semantic / procedural memory | Planned | — |
+| Improve | Project understanding and cited improvement plan | Implemented | `src/mcai/improve/planner.py`, `tests/test_improve_planner.py` |
+| Improve | LLM proposal generation with path/size validation | Implemented (fake LLM tested) | `src/mcai/improve/proposal.py`, `tests/test_improve_proposal.py` |
+| Improve | Review with unified diffs and base hashes | Implemented | `src/mcai/improve/proposal.py`, `tests/test_improve_proposal.py` |
+| Improve | Approval-gated transactional apply with backups and rollback | Implemented | `src/mcai/improve/proposal.py`, `loop.py`, `tests/test_improve_proposal.py` |
+| Improve | Bounded plan → edit → build → diagnose → correct loop | Implemented (fake build/LLM tested) | `src/mcai/improve/loop.py`, `tests/test_improve_loop.py` |
+| Improve | Runtime screenshot evaluation handoff | Implemented (fake vision tested) | `src/mcai/improve/evaluation.py`, `tests/test_improve_loop.py` |
+| Improve | Experiment memory and history/status/rollback CLI | Implemented | `src/mcai/improve/repository.py`, `cli.py`, `tests/test_improve_cli.py` |
+| Improve | Real end-to-end terrain experiment on a Forge/NeoForge mod | Planned / unverified | No JDK/Gradle/runtime image; fake components only |
+| Autonomy | Experiment loop with budgets | In progress (bounded CLI foundation) | `mcai improve run`; no live end-to-end run |
+| Memory | Episodic experiment records | Implemented (local JSON/Markdown) | `src/mcai/improve/repository.py`, `tests/test_improve_loop.py` |
+| Memory | Semantic / procedural memory with outcome-weighted retrieval | Planned | — |
 | Interface | REST API + job queue | Planned | — |
 | Interface | Mobile PWA and approvals | Planned | — |
 | Interface | Push notifications / chat bot | Planned | — |
@@ -554,25 +572,59 @@ a client may not reach a world without manual interaction. Mitigation: default t
 containers, require explicit host approval, keep capture opt-in, verify process identity,
 and preserve the conservative evidence rules.
 
-### Phase 7 — Autonomous experiment loop and memory
+### Phase 7 — Bounded experiment loop and experiment memory (foundation complete)
 
-**Goal:** close the loop and learn across runs.
+**Goal:** close the loop and learn across runs, without weakening the existing approval
+and isolation boundaries.
 
-Deliverables:
-- Orchestrator with task graphs, budgets, checkpoints, and cancellation.
-- Episodic, semantic, and procedural memory with hybrid retrieval.
-- Iteration controller that stops on success, budget exhaustion, or cancellation.
-- Experiment records linking request, diff, build, screenshots, metrics, and verdict.
-- Retrieval weighted by outcome so failures are not repeated.
+Implemented foundation:
+- `mcai improve plan` builds a project understanding (loader, Minecraft version, source
+  roots, dependencies, mod IDs, biome/worldgen/tree/registration features, resource
+  candidates, bounded code excerpts), consults the cited knowledge base, retrieves
+  similar experiments, and writes JSON/Markdown plans under `.mcai/improve/plans/`.
+  Persisted plans omit source-excerpt content.
+- `mcai improve review` validates an LLM proposal against the plan, confines paths to
+  Java source roots and `src/main/resources`, rejects Gradle files unless explicitly
+  allowed, enforces file-count/byte/context limits, computes base SHA-256 hashes and
+  unified diffs, and saves the reviewed proposal without touching source.
+- `mcai improve apply` requires `--approve`, revalidates scope and every base hash,
+  writes through `ProjectEditor`, creates backups, and rolls the whole transaction back
+  if any write fails.
+- `mcai improve run` performs a bounded loop: plan → propose → approval gate → edit →
+  Gradle build → diagnostics/research → correction → build → optional evaluation of an
+  existing Phase 6 runtime screenshot run → experiment record. It stops on success, the
+  iteration limit (`1..20`), the overall timeout, a missing LLM/build/vision dependency,
+  or an approval requirement.
+- `mcai improve status/history/rollback` reads saved runs and experiment records.
+  Rollback requires `--approve` and restores every recorded backup.
+- Experiment records link the goal, project/loader/version, plan and proposal IDs,
+  changed files, backups, build result, runtime/vision references, problems, and
+  successful/unsuccessful approaches. Secret-like values are redacted.
+- `ImprovementSettings` adds `MCAI_IMPROVE_*` overrides for iteration, timeout, change
+  size, context, research, history, build-file, and memory-root limits.
+
+Planned beyond this foundation:
+- A real orchestrator with task graphs, checkpoints, cancellation, and multi-plan search.
+- A live validated code-generation path and real compiler-driven correction.
+- Semantic/procedural memory with outcome-weighted retrieval.
+- Real end-to-end terrain experiments on a runnable Forge/NeoForge project.
 
 Acceptance criteria:
-- The system completes a small terrain task end-to-end without manual intervention,
-  within budget.
-- Prior failed approaches are surfaced and avoided in later runs.
-- Every run is reproducible from its record.
+- `mcai improve` commands validate scope, require approval for writes/builds, and
+  produce inspectable plans, proposals, runs, and experiments. **Implemented and tested
+  with fixtures and fake LLM/build/vision components.**
+- A failed multi-file apply leaves no partial source change. **Implemented and tested.**
+- A stale reviewed proposal cannot overwrite a file changed after review. **Implemented
+  and tested.**
+- The loop stops at the configured iteration/timeout/dependency boundary rather than
+  running forever. **Implemented and tested.**
+- A small terrain task completes end-to-end on a real mod, within budget, and its prior
+  failures are surfaced in later runs. **Not verified:** no JDK/Gradle, runtime image,
+  runnable mod project, or live LLM is available here.
 
-Risks: cost, loops, regressions. Mitigation: budgets, attempt caps, acceptance criteria,
-regression checks.
+Risks: cost, loops, regressions, unvalidated LLM output. Mitigation: bounded iterations,
+overall timeout, explicit approval, path/size/base-hash validation, transactional
+rollback, and honest `blocked`/`failed` outcomes instead of fabricated success.
 
 ### Phase 8 — Mobile control surface and hardening
 
@@ -604,7 +656,7 @@ disclosure, concise summaries, durable job state.
 | **M3 — Compiling mods** | Template mods compile reproducibly in a sandbox. **In progress:** safe build foundation; containerized compile not yet verified. |
 | **M4 — Runtime evidence** | Headless world launches and screenshots are captured. |
 | **M5 — Terrain diagnosis** | Injected defects are detected and explained. |
-| **M6 — Autonomous loop** | End-to-end terrain task completes within budget and is remembered. |
+| **M6 — Autonomous loop** | End-to-end terrain task completes within budget and is remembered. **In progress:** bounded plan/edit/build/evaluate/memory foundation exists; no real end-to-end run. |
 | **M7 — Mobile product** | Full control and approval from a phone, with hardening. |
 
 ## 6. Dependencies and environment
@@ -619,15 +671,17 @@ disclosure, concise summaries, durable job state.
 - **External access:** artifact hosts and documentation sites via an allowlisted proxy.
 
 Current environment gaps: no JDK or Gradle installed; no sandbox images; no
-PostgreSQL/queue; no model integrations. The Phase 3 build commands are tested with
-controlled fake wrappers and have not compiled a real mod here. A local SQLite knowledge database exists and
-is gitignored; the curated catalog and provenance manifest are committed. The Phase 0
-and Phase 1 utilities do not depend on the missing services.
+PostgreSQL/queue; no live model integration (only fake transports). The Phase 3 build
+commands and Phase 7 loop are tested with controlled fake wrappers and have not compiled
+a real mod here. A local SQLite knowledge database exists and is gitignored; the curated
+catalog and provenance manifest are committed. The Phase 0, Phase 1, Phase 2, and Phase 7
+planning/memory utilities do not depend on the missing services.
 
 ## 7. Testing strategy
 
 - **Unit tests** for parsers, diagnostics, build environment checks, task restrictions,
-  build reports, memory retrieval, and quota logic.
+  build reports, improvement planning/proposals/loop boundaries, memory retrieval, and
+  quota logic.
 - **Integration tests** that build a template mod in a container.
 - **Runtime tests** that generate a fixed-seed world and assert on world data.
 - **Visual regression tests** comparing screenshots against baselines.

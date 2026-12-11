@@ -655,6 +655,67 @@ class RuntimeSettings:
 
 
 @dataclass(frozen=True)
+class ImprovementSettings:
+    """Bounded autonomous improvement settings."""
+
+    max_iterations: int = 3
+    timeout_seconds: float = 1800.0
+    max_changed_files: int = 8
+    max_change_bytes: int = 500_000
+    max_context_chars: int = 30_000
+    max_affected_files: int = 20
+    allow_build_file_changes: bool = False
+    research_limit: int = 5
+    history_limit: int = 10
+    experiment_root: Path = Path(".mcai/improve")
+
+    def __post_init__(self) -> None:
+        iterations = _positive_int(self.max_iterations, "improve.max_iterations")
+        if iterations > 20:
+            raise ConfigError("improve.max_iterations must not exceed 20")
+        object.__setattr__(self, "max_iterations", iterations)
+        object.__setattr__(
+            self,
+            "timeout_seconds",
+            _positive_number(self.timeout_seconds, "improve.timeout_seconds"),
+        )
+        for field_name in (
+            "max_changed_files",
+            "max_change_bytes",
+            "max_context_chars",
+            "max_affected_files",
+            "research_limit",
+            "history_limit",
+        ):
+            object.__setattr__(
+                self,
+                field_name,
+                _positive_int(getattr(self, field_name), f"improve.{field_name}"),
+            )
+        if not isinstance(self.allow_build_file_changes, bool):
+            raise ConfigError("improve.allow_build_file_changes must be a boolean")
+        object.__setattr__(
+            self,
+            "experiment_root",
+            _as_path(self.experiment_root, "improve.experiment_root"),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "max_iterations": self.max_iterations,
+            "timeout_seconds": float(self.timeout_seconds),
+            "max_changed_files": self.max_changed_files,
+            "max_change_bytes": self.max_change_bytes,
+            "max_context_chars": self.max_context_chars,
+            "max_affected_files": self.max_affected_files,
+            "allow_build_file_changes": self.allow_build_file_changes,
+            "research_limit": self.research_limit,
+            "history_limit": self.history_limit,
+            "experiment_root": str(self.experiment_root),
+        }
+
+
+@dataclass(frozen=True)
 class Settings:
     """Resolved application settings."""
 
@@ -667,6 +728,7 @@ class Settings:
     llm: LLMSettings = field(default_factory=LLMSettings)
     vision: VisionSettings = field(default_factory=VisionSettings)
     runtime: RuntimeSettings = field(default_factory=RuntimeSettings)
+    improve: ImprovementSettings = field(default_factory=ImprovementSettings)
 
     def __post_init__(self) -> None:
         environment = str(self.environment).lower()
@@ -700,6 +762,10 @@ class Settings:
             raise ConfigError("llm must be an LLMSettings instance")
         if not isinstance(self.vision, VisionSettings):
             raise ConfigError("vision must be a VisionSettings instance")
+        if not isinstance(self.runtime, RuntimeSettings):
+            raise ConfigError("runtime must be a RuntimeSettings instance")
+        if not isinstance(self.improve, ImprovementSettings):
+            raise ConfigError("improve must be an ImprovementSettings instance")
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable representation of the settings."""
@@ -724,4 +790,5 @@ class Settings:
             "llm": self.llm.to_dict(),
             "vision": self.vision.to_dict(),
             "runtime": self.runtime.to_dict(),
+            "improve": self.improve.to_dict(),
         }

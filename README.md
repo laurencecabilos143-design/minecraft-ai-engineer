@@ -4,34 +4,42 @@ An autonomous AI system for **Minecraft Java mod development**, specializing in
 terrain generation, custom biomes, custom trees and vegetation, and the Forge and
 NeoForge mod loaders.
 
-> **Status: Phase 6 host-execution and screenshot-capture foundation complete.**
+> **Status: Phase 7 bounded improvement-engine foundation implemented; end-to-end
+> validation pending.**
 > The system has a version-aware knowledge base with FTS5 plus hybrid vector retrieval,
 > deterministic `mcai research`, grounded `mcai ask`, a Phase 2 project/code layer, a
 > Phase 3 build layer, a Phase 4 container runtime layer, a Phase 5 screenshot-analysis
-> foundation, and a Phase 6 host-execution/screenshot-capture foundation. `mcai project
-> inspect/index` detects Gradle/Java projects, Forge/NeoForge versions, dependencies,
-> mod metadata, Java symbols, and source relationships. `mcai code
-> explain/search/diff/apply/rollback` navigates source and applies path-confined,
-> operator-approved edits with unified diffs and backups. `mcai build
-> inspect/setup/run/clean/report` detects Java/Gradle/loader compatibility, runs only
-> allowlisted Gradle tasks through the safe runner, retains logs and reports, and
-> extracts compiler/Gradle diagnostics. `mcai runtime inspect/prepare/launch/status/stop/
-> capture/analyze/report` detects Java and launch configurations, snapshots projects
-> outside the source tree, constructs network-isolated and resource-limited container
-> commands, supports an approval-gated host backend, launches a fixed Gradle command,
-> captures Minecraft screenshots through X11/`xdotool`, and collects logs, crash reports,
-> mod evidence, world state, and validated screenshots. `mcai vision
-> inspect/analyze/compare/report` validates screenshots, locates runtime evidence, calls
-> a replaceable image-capable provider when configured, separates observations from
-> guesses, and writes structured JSON/Markdown reports. **No autonomous Minecraft
-> capability is implemented yet** — code generation, the automated fix loop, live
-> client automation, live vision-model validation, and memory remain planned. No real
+> foundation, a Phase 6 host-execution/screenshot-capture foundation, and a Phase 7
+> bounded improvement-engine foundation. `mcai project inspect/index` detects
+> Gradle/Java projects, Forge/NeoForge versions, dependencies, mod metadata, Java
+> symbols, and source relationships. `mcai code explain/search/diff/apply/rollback`
+> navigates source and applies path-confined, operator-approved edits with unified diffs
+> and backups. `mcai build inspect/setup/run/clean/report` detects Java/Gradle/loader
+> compatibility, runs only allowlisted Gradle tasks through the safe runner, retains
+> logs and reports, and extracts compiler/Gradle diagnostics. `mcai runtime
+> inspect/prepare/launch/status/stop/capture/analyze/report` detects Java and launch
+> configurations, snapshots projects outside the source tree, constructs
+> network-isolated and resource-limited container commands, supports an approval-gated
+> host backend, launches a fixed Gradle command, captures Minecraft screenshots through
+> X11/`xdotool`, and collects logs, crash reports, mod evidence, world state, and
+> validated screenshots. `mcai vision inspect/analyze/compare/report` validates
+> screenshots, locates runtime evidence, calls a replaceable image-capable provider when
+> configured, separates observations from guesses, and writes structured JSON/Markdown
+> reports. `mcai improve plan/review/apply/run/status/history/rollback` adds project
+> understanding, cited planning, LLM proposal generation, diff review, approval-gated
+> transactional edits with rollback, a bounded build/correction loop, screenshot
+> evaluation through the Phase 5/6 systems, and persistent experiment records under
+> `.mcai/improve/`.
+>
+> **No fully autonomous Minecraft capability has been validated end-to-end.** The
+> Phase 7 engine is a bounded orchestration foundation: it requires explicit `--approve`
+> for source writes and builds, stops when a dependency is unavailable, and has only
+> been exercised with fake LLM/build/vision components and the source fixtures. No real
 > Forge/NeoForge mod has been compiled or launched in this environment: JDK/Gradle,
 > X11/Xvfb, and `xdotool` are absent, the Docker daemon is unavailable, and no runtime
-> image or runnable mod project is configured. Runtime launch and capture behavior are
-> tested with controlled fake wrappers and fake screenshot tools only. Vision analysis
-> is tested with mocked providers; no live image model has been exercised. See
-> [`docs/development-plan.md`](docs/development-plan.md).
+> image or runnable mod project is configured. Live code-generation quality, live
+> vision-model validation, and a real end-to-end terrain experiment remain unverified.
+> See [`docs/development-plan.md`](docs/development-plan.md).
 
 ---
 
@@ -52,7 +60,8 @@ Implemented and tested:
 
 - Python package `mcai` with a CLI (`mcai version`, `mcai config ...`, `mcai run ...`,
   `mcai knowledge ...`, `mcai research ...`, `mcai ask ...`, `mcai project ...`,
-  `mcai code ...`, `mcai build ...`, `mcai runtime ...`, `mcai vision ...`).
+  `mcai code ...`, `mcai build ...`, `mcai runtime ...`, `mcai vision ...`,
+  `mcai improve ...`).
 - Configuration from defaults, TOML, and `MCAI_*` environment variables.
 - Structured JSON/text logging with context binding and secret redaction.
 - Deny-by-default command runner: allowlist, no shell, timeouts, bounded output,
@@ -131,29 +140,52 @@ Implemented and tested:
   tree/forest/terrain/mountain/water differences, and labels similarity as a qualitative
   model estimate. It does not claim pixel-perfect or objective similarity.
 - `mcai vision report` renders the latest saved report or a selected report file.
+- `mcai improve plan` inspects an existing project, identifies biome/worldgen/tree
+  features, source files, resources, loader and Minecraft version, consults the
+  knowledge base for cited research, retrieves similar prior experiments, and writes a
+  structured plan with affected files, steps, risks, and verification requirements.
+- `mcai improve review` validates a proposal against the plan, confines paths to the
+  project's Java/resource scope, computes base hashes and unified diffs, and writes the
+  reviewed proposal without touching source. `mcai improve apply` requires `--approve`,
+  revalidates scope and base hashes, writes through `ProjectEditor`, creates backups, and
+  rolls the whole transaction back if any write fails.
+- `mcai improve run` implements a bounded loop: plan → propose → approval gate → edit →
+  Gradle build → diagnostics/research → correction → build → optional screenshot
+  evaluation → experiment record. It stops at the configured iteration limit, overall
+  timeout, missing LLM/build/vision dependency, or an explicit approval requirement.
+- `mcai improve status/history/rollback` reads saved runs and experiment memory, and
+  restores all backups from a recorded experiment only with `--approve`.
+- Phase 7 experiment memory stores the goal, project/loader/version, plan and proposal
+  IDs, changed files, backups, build results, runtime/vision references, problems, and
+  successful/unsuccessful approaches under `.mcai/improve/`. It redacts secret-like
+  values from run/experiment records, omits source excerpts from persisted plans, and
+  re-reads current source when a later review needs context.
 - Query-aware ranking for research questions: authority, intent/title match,
   answerability, required-concept coverage, and boilerplate/code penalties.
 - Real source connectors for documentation pages, GitHub source, YouTube transcripts,
   and local files, with domain allowlists, caching, rate limits, and bounded downloads.
 - A real seed corpus of 52 sources → 52 documents → 677 chunks (retrieved 2026-12-11).
 - 677 offline local-hash vectors built locally (schema v2; the database is gitignored).
-- 405 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- 442 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
-**Not implemented yet:** live validation of a neural embedding provider, automatic
-source discovery, tree-sitter parsing and a versioned Forge/NeoForge API catalog, an
-autonomous code-generation agent, an automated build/fix loop, real Minecraft client or
-server execution, headless client automation, a live vision-model test, autonomous
-iteration, memory, and the mobile interface. The `mcai code` commands are operator-driven
-inspection/editing tools; they do not generate Java. The `mcai build` commands are an
-operator-driven safe build foundation; they have not compiled a real mod in this
-environment, and the bundled fixtures are metadata/source samples, not runnable mods.
-The `mcai runtime` commands include a default container foundation and an opt-in host
-foundation; no runtime image is provided, the Docker daemon is unavailable here, and no
-Minecraft world has been launched or verified. Host launch and F2 capture are tested with
-controlled fake wrappers and fake `xdotool` scripts, not actual gameplay. The `mcai
-vision` commands are a provider-backed analysis foundation, not proof that a live model
-sees or understands a real Minecraft screenshot. All tests use mocked vision providers;
-the default provider is `none`, and missing credentials fail without producing a report.
+**Not fully validated yet:** live validation of a neural embedding provider, automatic
+source discovery, tree-sitter parsing and a versioned Forge/NeoForge API catalog, live
+quality of the LLM code-generation path, a real end-to-end build/fix experiment, real
+Minecraft client or server execution, headless client automation, a live vision-model
+test, and the mobile interface. The Phase 7 loop and memory store exist and are tested
+with fake LLM/build components and source fixtures; they have not completed a terrain
+task on a real Forge/NeoForge mod in this environment. The `mcai code` commands remain
+operator-driven inspection/editing tools; the LLM proposal path is a separate,
+approval-gated foundation. The `mcai build` commands are an operator-driven safe build
+foundation; they have not compiled a real mod in this environment, and the bundled
+fixtures are metadata/source samples, not runnable mods. The `mcai runtime` commands
+include a default container foundation and an opt-in host foundation; no runtime image is
+provided, the Docker daemon is unavailable here, and no Minecraft world has been launched
+or verified. Host launch and F2 capture are tested with controlled fake wrappers and fake
+`xdotool` scripts, not actual gameplay. The `mcai vision` commands are a provider-backed
+analysis foundation, not proof that a live model sees or understands a real Minecraft
+screenshot. All tests use mocked vision providers; the default provider is `none`, and
+missing credentials fail without producing a report.
 
 ## Quick start
 
@@ -218,7 +250,28 @@ mcai build setup --project /path/to/project
 mcai build run --project /path/to/project --task compileJava
 mcai build report --project /path/to/project
 mcai build report --project /path/to/project --research
+
+# Bounded improvement: plan and review first; apply/build only with --approve.
+mcai improve plan --project /path/to/project \
+  --goal "Make the example forest denser with larger trees"
+mcai improve review --project /path/to/project \
+  --plan plan-20261211T000000000000Z --generate
+mcai improve apply --project /path/to/project \
+  --proposal proposal-20261211T000000000000Z --approve
+mcai improve run --project /path/to/project \
+  --goal "Make the example forest denser" --approve --max-iterations 2
+mcai improve status --project /path/to/project
+mcai improve history --project /path/to/project
+mcai improve rollback --project /path/to/project \
+  --run experiment-20261211T000000000000Z --approve
 ```
+
+`mcai improve` writes plans, proposals, runs, and experiment records under
+`.mcai/improve/` inside the selected project. The loop needs a configured LLM for
+proposal generation and a working Gradle project for a real build; when either is
+missing it stops with `blocked` instead of inventing a result. A runtime screenshot
+evaluation is performed only when `--runtime-run` points at an existing Phase 6 run.
+
 
 `mcai ask` uses the configured LLM when `[llm].provider = "openai"` and the key is in
 the named environment variable. With the default `provider = "none"`, it returns the
@@ -342,8 +395,14 @@ Key planned components:
   image-capable provider, separates observations from guesses, compares reference and
   generated scenes, and writes structured reports. Captured runtime screenshots can be
   analyzed; live-model validation remains planned.
-- **Memory** — records every experiment (config, diff, logs, screenshots, outcome) so
-  successes and failures inform future attempts.
+- **Improvement engine (Phase 7 foundation)** — inspects an existing project, builds a
+  cited plan, generates and reviews a proposal, applies only with approval, runs the
+  safe build, researches failures, applies bounded corrections, evaluates existing
+  runtime screenshots, and records the experiment. It is a bounded CLI loop, not a
+  fully autonomous orchestrator; live LLM/build quality remains unverified.
+- **Memory** — Phase 7 stores JSON/Markdown experiment records under
+  `.mcai/improve/experiments/` and surfaces similar goals in later plans. Episodic,
+  semantic, and procedural memory with hybrid retrieval remain planned.
 - **Mobile interface** — concise status, approve/reject actions, and push notifications.
 
 See [`docs/architecture.md`](docs/architecture.md) for the detailed design.
@@ -371,7 +430,8 @@ minecraft-ai-engineer/
 │   ├── project/              # Gradle detection, Java parser/index, safe edits, code CLI
 │   ├── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
 │   ├── runtime/              # Java/launch inspection, container/host execution, screenshots, evidence, CLI
-│   └── vision/               # Image validation, provider interface, scene reports, vision CLI
+│   ├── vision/               # Image validation, provider interface, scene reports, vision CLI
+│   └── improve/              # Phase 7 planning, proposals, bounded loop, visual evaluation, memory, CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -403,7 +463,7 @@ minecraft-ai-engineer/
 | 4 | Isolated Minecraft runtime and world evidence | In progress (container inspection/prepare/launch/status/stop/report foundation; real image and Minecraft launch not verified) |
 | 5 | Vision analysis and terrain diagnosis | In progress (screenshot inspection/analyze/compare/report foundation; live model and deterministic terrain metrics planned) |
 | 6 | Real Minecraft execution and screenshot capture | In progress (approval-gated host backend and X11/F2 capture foundation; real client and live screenshot not verified here) |
-| 7 | Autonomous experiment loop and memory | Planned |
+| 7 | Bounded experiment loop and experiment memory | In progress (plan/review/apply/run/status/history/rollback foundation; no live end-to-end terrain run) |
 | 8 | Mobile control surface and hardening | Planned |
 
 Detailed deliverables, acceptance criteria, and risks are in

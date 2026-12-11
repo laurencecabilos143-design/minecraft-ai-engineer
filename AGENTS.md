@@ -22,19 +22,43 @@ This repository contains **the AI system itself**, not a Minecraft mod. The AI w
 eventually create mods in disposable sandboxes and workspaces outside of this
 repository's tracked source.
 
-## 2. Current phase: host execution and screenshot capture (Phase 6)
+## 2. Current phase: bounded improvement engine (Phase 7)
 
 The repository contains documentation, conventions, a tested control-plane foundation,
 a version-aware knowledge/research system (`src/mcai/knowledge/`), grounded answer
 generation (`src/mcai/llm/`), a Phase 2 code-intelligence foundation
 (`src/mcai/project/`), a Phase 3 safe-build foundation (`src/mcai/build/`), a
 Phase 4 container runtime foundation (`src/mcai/runtime/`), a Phase 5
-vision-analysis foundation (`src/mcai/vision/`), and a Phase 6 host-execution and
-screenshot-capture foundation (`src/mcai/runtime/host.py`, `screenshots.py`). The
+vision-analysis foundation (`src/mcai/vision/`), a Phase 6 host-execution and
+screenshot-capture foundation (`src/mcai/runtime/host.py`, `screenshots.py`), and a
+Phase 7 bounded improvement-engine foundation (`src/mcai/improve/`). The
 code layer detects Gradle/Java projects, reads Forge/NeoForge versions and dependencies,
 parses Java structure without a compiler, indexes symbols and relationships,
 explains/search targets, and applies path-confined edits with unified diffs, backups,
 rollback, and explicit `--approve`.
+
+The Phase 7 layer coordinates the existing tools but does not replace their safety
+boundaries. `mcai improve plan` builds a project understanding (loader, Minecraft
+version, source roots, dependencies, mod IDs, biome/worldgen/tree/registration features,
+resource candidates, and bounded code excerpts), consults the knowledge base, retrieves
+similar prior experiments, and writes a structured plan under `.mcai/improve/plans/`.
+`mcai improve review` validates a proposal against that plan, confines paths to
+`src/main/java` and `src/main/resources` (Gradle files only when explicitly allowed),
+computes base hashes and unified diffs, and writes it under `.mcai/improve/proposals/`
+without touching source. `mcai improve apply` requires `--approve`, revalidates scope and
+every base hash, writes through `ProjectEditor`, and rolls the entire transaction back if
+any write fails. `mcai improve run` performs a bounded loop: plan → propose → approval
+gate → edit → Gradle build → diagnostics/research → correction → build → optional
+screenshot evaluation → experiment record. It stops on success, the iteration limit, the
+overall timeout, a missing LLM/build/vision dependency, or an approval requirement.
+`mcai improve status/history/rollback` reads saved runs and experiment records; rollback
+requires `--approve` and restores every recorded backup.
+
+The loop is a bounded CLI foundation, not a validated autonomous Minecraft engineer. It
+has only been exercised with fake LLM/build components and source fixtures. There is no
+live end-to-end terrain experiment, no proven live code-generation quality, and no live
+vision-model validation. Never describe the system as fully autonomous or as having
+compiled/launched a real mod here.
 
 The build layer detects Java/JDK and Gradle wrapper versions, checks Forge 1.20.1 and
 NeoForge 1.21.1 Java requirements, reports missing loader dependencies, runs only an
@@ -103,11 +127,12 @@ and sets world generation only when both `level.dat` and world-generation log ma
 are present. Screenshot capture proves only that a new image file appeared and validated;
 it does not prove the image shows generated terrain or the mod under test.
 
-**No autonomous Minecraft capability is implemented.** There is no code generation,
-automated build/fix loop, live client automation, live vision-model validation, or memory
-yet. Never describe a planned capability as if it already works. `mcai ask` is a grounded
-research assistant; `mcai project`, `mcai code`, `mcai build`, `mcai runtime`, and
-`mcai vision` are operator-driven tools, not an autonomous coding agent.
+**No fully autonomous Minecraft capability has been validated.** A bounded improvement
+engine foundation exists, but it has not completed a real terrain task end-to-end, has no
+live code-generation quality result, and has no live vision-model validation. Never
+describe a planned capability as if it already works. `mcai ask` is a grounded research
+assistant; `mcai project`, `mcai code`, `mcai build`, `mcai runtime`, `mcai vision`, and
+`mcai improve` are operator-gated tools, not a proven autonomous coding agent.
 
 When reporting status, always separate:
 
@@ -204,7 +229,7 @@ minecraft-ai-engineer/
 │   ├── development-plan.md   # Phased build plan, milestones, status
 │   └── installation.md       # Install, configure, and use the control plane
 ├── src/mcai/
-│   ├── cli.py                # CLI: version, config, run, knowledge, research, ask, project, code, build
+│   ├── cli.py                # CLI: version, config, run, knowledge, research, ask, project, code, build, runtime, vision, improve
 │   ├── config/               # Settings, TOML/env loading, validation, secrets
 │   ├── logging/              # JSON/text structured logging, context, redaction
 │   ├── execution/            # Policy enforcement and bounded command runner
@@ -213,7 +238,8 @@ minecraft-ai-engineer/
 │   ├── project/              # Gradle detection, Java parser/index, safe diffs/edits, code CLI
 │   ├── build/                # Java/Gradle checks, allowlisted tasks, logs, diagnostics, build CLI
 │   ├── runtime/              # Java/launch inspection, container/host execution, screenshots, evidence, CLI
-│   └── vision/               # Image validation, provider interface, scene reports, vision CLI
+│   ├── vision/               # Image validation, provider interface, scene reports, vision CLI
+│   └── improve/              # Planning, proposal review/apply, bounded loop, visual evaluation, memory, CLI
 ├── knowledge/                # Real seed manifest and transcript excerpts
 ├── data/                     # Local knowledge DB/cache (gitignored)
 ├── tests/                    # pytest suite
@@ -277,12 +303,19 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Host launch uses a tool-constructed Gradle command and `/proc` PID plus start-time identity checks | Prevents model-generated commands and PID-reuse mistakes from signaling an unrelated process; start time survives the Gradle wrapper's `exec` into a JVM. |
 | 2026-12-11 | Screenshot capture uses Minecraft's F2 key plus `xdotool`, then validates the file header | Reuses the game's own screenshot path and the Phase 5 image validator instead of adding a screen-grab dependency. |
 | 2026-12-11 | Capture records provenance but does not claim terrain evidence | A new valid image proves a file appeared, not that the mod changed world generation. |
+| 2026-12-11 | Phase 7 is a bounded CLI loop over the existing tools, not a new unrestricted orchestrator | Reuses the safe runner, editor, build, runtime, vision, and knowledge boundaries; every source write and build still requires explicit `--approve`. |
+| 2026-12-11 | Improvement plans are persisted as JSON/Markdown, but source excerpts are omitted from the saved plan | The plan needs code context in memory for proposal generation, yet persisted records must not become a second copy of project source or embedded secrets. |
+| 2026-12-11 | Proposal writes are transactionally applied with base-hash checks and rollback | Prevents a stale review from overwriting a user edit and keeps a failed multi-file write from leaving a partial change. |
+| 2026-12-11 | Build success in the loop requires the existing `BuildService` success result | A loop must not infer success from an exit code or model claim; only Gradle's `BUILD SUCCESSFUL` marker counts. |
+| 2026-12-11 | Visual evaluation in Phase 7 consumes existing Phase 6 screenshots; it does not launch Minecraft itself | Keeps runtime isolation and approval boundaries in one place and avoids an implicit host launch from an improvement run. |
+| 2026-12-11 | Experiment memory is local JSON/Markdown under `.mcai/improve/` with secret-like value redaction | Gives the loop durable, inspectable history now without claiming a full episodic/semantic/procedural memory service. |
 
 ## 10. Known gaps
 
 - The control-plane foundation, Phase 1b/1c/1d knowledge/research system, Phase 2
-  code-intelligence foundation, and Phase 3 safe-build foundation exist and are tested
-  (test count is reported by the latest local run).
+  code-intelligence foundation, Phase 3 safe-build foundation, Phase 4/6 runtime
+  foundations, Phase 5 vision foundation, and Phase 7 bounded improvement-engine
+  foundation exist and are tested (442 tests at the Phase 7 commit).
 - Official Forge/NeoForge docs have no dedicated "create a custom biome" tutorial.
   Custom-biome answers combine the wiki biome JSON schema with loader registry/datagen
   docs and must state that gap rather than imply a complete official recipe.
@@ -302,10 +335,16 @@ Append dated decisions here so future agents understand *why* things are the way
   here, so no real Forge/NeoForge mod has been compiled; fixtures are metadata/source
   samples. Containerized builds and egress control remain planned.
 - `mcai build report --research` can attach citations, but diagnostics are heuristic
-  pattern matches, not a compiler front end. No automated fix loop exists.
-- No code-generation agent, automatic source discovery, autonomous build/fix loop,
-  live client automation, live vision-model validation, memory store, or autonomous model
-  integration yet.
+  pattern matches, not a compiler front end. The Phase 7 loop can apply a bounded
+  correction, but it has not been validated against a real compiler here.
+- The Phase 7 proposal path is a single-shot LLM generation plus review/correction, not
+  a proven code-generation agent. It has only been exercised with fake LLMs; no live
+  hosted or local model has produced a reviewed Java change in this environment.
+- Phase 7 experiment memory is a local JSON/Markdown store, not the planned episodic/
+  semantic/procedural memory service. It records outcomes and surfaces similar goals,
+  but does not learn or rank reusable playbooks automatically.
+- No automatic source discovery, live client automation, live vision-model validation,
+  or autonomous model integration yet.
 - The default runtime container path has not launched a real container here: Docker
   daemon is unavailable, no runtime image is bundled, and tests use controlled fake
   engines. No Minecraft world has been produced.
@@ -329,6 +368,8 @@ Append dated decisions here so future agents understand *why* things are the way
   builds local embeddings.
 - No sandbox images exist yet.
 - Java/JDK and Gradle are not installed in the development environment yet.
-- All autonomous capability claims remain **Planned** until implemented and verified.
+- End-to-end autonomous capability claims remain **Planned/unverified** until a real
+  project completes the loop and its evidence is recorded; a bounded foundation existing
+  is not the same as a validated autonomous system.
 - The safe command runner is a guardrail, not a sandbox; real workloads still require
   container isolation.
