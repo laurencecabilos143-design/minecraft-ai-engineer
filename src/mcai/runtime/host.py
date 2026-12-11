@@ -26,6 +26,7 @@ class HostProcess:
     """A detached host process and the log file that receives its output."""
 
     pid: int
+    start_ticks: int
     command: tuple[str, ...]
     log_path: str
     display: str = ""
@@ -33,6 +34,7 @@ class HostProcess:
     def to_dict(self) -> dict[str, object]:
         return {
             "pid": self.pid,
+            "start_ticks": self.start_ticks,
             "command": list(self.command),
             "log_path": self.log_path,
             "display": self.display,
@@ -82,8 +84,8 @@ def start_host_process(
         raise RuntimeFailure(f"host launch rejected by execution policy: {exc}") from exc
 
     log_path = runtime_dir / "logs" / "host.log"
-    log_path.parent.mkdir(parents=True, exist_ok=True)
     try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("ab") as handle:
             process = subprocess.Popen(
                 list(resolved.argv),
@@ -98,31 +100,92 @@ def start_host_process(
             )
     except OSError as exc:
         raise RuntimeFailure(f"failed to start host Minecraft process: {exc}") from exc
+    try:
+        start_ticks = _process_start_ticks(process.pid)
+    except RuntimeFailure:
+        try:
+            process.kill()
+            process.wait(timeout=2.0)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        raise
     return HostProcess(
         pid=process.pid,
+        start_ticks=start_ticks,
         command=resolved.argv,
         log_path=str(log_path),
         display=settings.display,
     )
 
 
-def _process_cmdline(pid: int) -> str:
-    path = Path("/proc") / str(pid) / "cmdline"
+def _process_stat_fields(pid: int) -> list[str]:
+    path = Path("/proc") / str(pid) / "stat"
     try:
-        return path.read_bytes().replace(b"\x00", b" ").decode("utf-8", errors="replace")
+        raw = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise RuntimeFailure(f"cannot inspect host process {pid}: {exc}") from exc
+    try:
+        _, fields = raw.rsplit(") ", 1)
+    except ValueError as exc:
+        raise RuntimeFailure(f"cannot parse host process {pid} stat") from exc
+    return fields.split()
+
+
+def _process_start_ticks(pid: int) -> int:
+    fields = _process_stat_fields(pid)
+    if len(fields) <= 19:
+        raise RuntimeFailure(f"cannot read start time for host process {pid}")
+    try:
+        return int(fields[19])
+    except ValueError as exc:
+        raise RuntimeFailure(f"cannot parse start time for host process {pid}") from exc
+
+
+def _process_args(pid: int) -> tuple[str, ...]:
+    path = Path("/proc") / str(pid) / "cmdline"
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise RuntimeFailure(f"cannot inspect host process {pid}: {exc}") from exc
+    return tuple(
+        item.decode("utf-8", errors="replace") for item in raw.split(b"\x00") if item
+    )
+
+
+def _reap_child(pid: int) -> None:
+    """Reap a zombie only when this process is its parent."""
+    try:
+        os.waitpid(pid, os.WNOHANG)
+    except (ChildProcessError, OSError):
+        pass
 
 
 def validate_host_pid(pid: int, run: RuntimeRun) -> None:
     """Refuse to signal a PID that is not the recorded Gradle runtime process."""
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
         raise RuntimeFailure("invalid host process id")
-    cmdline = _process_cmdline(pid)
-    snapshot = Path(run.runtime_dir).expanduser().resolve() / run.project_snapshot
-    wrapper = str((snapshot / "gradlew").resolve())
+    runtime_dir = Path(run.runtime_dir).expanduser().resolve()
+    snapshot = (runtime_dir / run.project_snapshot).resolve()
+    if not snapshot.is_relative_to(runtime_dir):
+        raise RuntimeFailure("runtime project snapshot escapes the runtime directory")
+    if run.side not in {"client", "server"}:
+        raise RuntimeFailure(f"unsupported runtime side: {run.side}")
+    if run.process_start_ticks is not None:
+        if _process_start_ticks(pid) != run.process_start_ticks:
+            raise RuntimeFailure(
+                f"host process {pid} is not the recorded runtime process"
+            )
+        return
+
+    # Records created before start-time tracking fall back to the command line.
     task = "runClient" if run.side == "client" else "runServer"
-    if wrapper not in cmdline or task not in cmdline:
+    args = _process_args(pid)
+    wrapper = str(snapshot / "gradlew")
+    try:
+        cwd = (Path("/proc") / str(pid) / "cwd").resolve()
+    except OSError as exc:
+        raise RuntimeFailure(f"cannot inspect host process {pid}: {exc}") from exc
+    if cwd != snapshot or wrapper not in args or task not in args:
         raise RuntimeFailure(
             f"host process {pid} does not match the recorded runtime command"
         )
@@ -135,11 +198,11 @@ def host_process_running(pid: int | None, run: RuntimeRun) -> bool:
     if not proc.is_dir():
         return False
     try:
-        stat = (proc / "stat").read_text(encoding="utf-8")
-    except OSError:
+        fields = _process_stat_fields(pid)
+    except RuntimeFailure:
         return False
-    fields = stat.rsplit(") ", 1)
-    if len(fields) == 2 and fields[1].startswith("Z"):
+    if fields and fields[0].startswith("Z"):
+        _reap_child(pid)
         return False
     try:
         cmdline = (proc / "cmdline").read_bytes()
@@ -163,24 +226,37 @@ def stop_host_process(
     if not pid:
         raise RuntimeFailure("runtime has no host process to stop")
     if not (Path("/proc") / str(pid)).is_dir():
+        _reap_child(pid)
         return
     validate_host_pid(pid, run)
     if not host_process_running(pid, run):
+        _reap_child(pid)
         return
     try:
         os.killpg(os.getpgid(pid), signal.SIGTERM)
     except ProcessLookupError:
+        _reap_child(pid)
         return
     except OSError as exc:
         raise RuntimeFailure(f"cannot stop host process {pid}: {exc}") from exc
     deadline = time.monotonic() + max(float(grace_seconds), 0.1)
     while time.monotonic() < deadline:
         if not host_process_running(pid, run):
+            _reap_child(pid)
             return
         time.sleep(0.1)
     try:
         os.killpg(os.getpgid(pid), signal.SIGKILL)
     except ProcessLookupError:
+        _reap_child(pid)
         return
     except OSError as exc:
         raise RuntimeFailure(f"cannot kill host process {pid}: {exc}") from exc
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if not host_process_running(pid, run):
+            _reap_child(pid)
+            return
+        time.sleep(0.1)
+    _reap_child(pid)
+    raise RuntimeFailure(f"host process {pid} did not exit after SIGKILL")

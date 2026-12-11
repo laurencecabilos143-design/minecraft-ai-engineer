@@ -233,7 +233,7 @@ shutdown_grace_seconds = 30
 screenshots = true
 allow_host_execution = false    # must be true before host prepare/launch
 display = ""                    # e.g. ":0" or ":99" for host client capture
-capture_screenshots = false
+capture_screenshots = false     # required before host F2 capture
 capture_start_delay_seconds = 15
 capture_timeout_seconds = 90
 capture_interval_seconds = 5
@@ -291,7 +291,7 @@ backend = "host"
 allow_host_execution = true
 display = ":0"                  # or a virtual display such as :99
 runtime_root = "data/runtime"
-capture_screenshots = true
+capture_screenshots = true      # required for launch --capture and capture
 capture_start_delay_seconds = 15
 capture_timeout_seconds = 90
 capture_interval_seconds = 5
@@ -545,7 +545,7 @@ screenshots = true
 | `MCAI_RUNTIME_BACKEND` | `container` (default) or `host`. |
 | `MCAI_RUNTIME_ALLOW_HOST` | `true`/`false`; required before host prepare/launch. |
 | `MCAI_RUNTIME_DISPLAY` | X11 display for host client launch/capture, for example `:0`. |
-| `MCAI_RUNTIME_CAPTURE` | `true`/`false`; capture after `launch --capture`. |
+| `MCAI_RUNTIME_CAPTURE` | `true`/`false`; required before F2 capture (`launch --capture` or `capture`). |
 | `MCAI_RUNTIME_CAPTURE_START_DELAY` | Seconds to wait before capture. |
 | `MCAI_RUNTIME_CAPTURE_TIMEOUT` | Maximum seconds to wait for a screenshot. |
 | `MCAI_RUNTIME_CAPTURE_INTERVAL` | Poll interval while waiting for a screenshot. |

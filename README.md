@@ -109,17 +109,18 @@ Implemented and tested:
   runtime-only writable volume, a container wall-clock `timeout`, dropped capabilities,
   and `no-new-privileges`. The opt-in host path runs a fixed
   `./gradlew --offline --no-daemon runClient|runServer` in the snapshot, records the
-  PID, and verifies the PID identity before status or stop. Host execution is not a
-  sandbox.
+  PID and its `/proc` start time, and verifies both before status or stop. Host
+  execution is not a sandbox.
 - `mcai runtime status/stop` inspect and stop either a container through the allowlisted
   engine or a recorded host process group; `runtime report` retains logs, crash reports,
   loaded-mod evidence, verified/unverified world state, and screenshots without claiming
   a launch or world that evidence does not prove.
-- `mcai runtime capture` sends Minecraft's F2 key through `xdotool` on the configured X11
-  display, waits for a new image, validates it as PNG/JPEG, records SHA-256 and
-  dimensions, and retains it under the runtime root. `mcai runtime analyze` passes
-  validated runtime screenshots to the Phase 5 vision service. `launch --capture`
-  performs the same capture after a configurable delay.
+- `mcai runtime capture` requires `runtime.capture_screenshots = true`, sends
+  Minecraft's F2 key through `xdotool` on the configured X11 display, waits for a new
+  image, validates it as PNG/JPEG, records SHA-256 and dimensions, and retains it under
+  the runtime root. `mcai runtime analyze` passes validated runtime screenshots to the
+  Phase 5 vision service. `launch --capture` performs the same capture after a
+  configurable delay.
 - `mcai vision inspect` validates PNG/JPEG screenshots and reference images from direct
   paths or Phase 4 runtime evidence, reporting dimensions, hashes, source, and provider
   readiness without claiming analysis.
@@ -136,7 +137,7 @@ Implemented and tested:
   and local files, with domain allowlists, caching, rate limits, and bounded downloads.
 - A real seed corpus of 52 sources → 52 documents → 677 chunks (retrieved 2026-12-11).
 - 677 offline local-hash vectors built locally (schema v2; the database is gitignored).
-- 396 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
+- 405 pytest tests and GitHub Actions CI on Python 3.12 and 3.13.
 
 **Not implemented yet:** live validation of a neural embedding provider, automatic
 source discovery, tree-sitter parsing and a versioned Forge/NeoForge API catalog, an

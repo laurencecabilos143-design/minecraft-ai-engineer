@@ -74,13 +74,30 @@ def _safe_name(name: str) -> str:
 
 
 def _screenshot_files(directory: Path) -> set[Path]:
-    if not directory.is_dir():
+    try:
+        root = directory.resolve()
+    except OSError:
         return set()
-    return {
-        path.resolve()
-        for path in directory.glob("*.png")
-        if path.is_file() and path.stat().st_size >= _MIN_SCREENSHOT_BYTES
-    }
+    if not root.is_dir():
+        return set()
+    files: set[Path] = set()
+    for path in root.glob("*.png"):
+        try:
+            resolved = path.resolve()
+            if not resolved.is_relative_to(root):
+                continue
+            if resolved.is_file() and resolved.stat().st_size >= _MIN_SCREENSHOT_BYTES:
+                files.add(resolved)
+        except OSError:
+            continue
+    return files
+
+
+def _mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
 
 
 def _wait_for_new_screenshot(
@@ -93,10 +110,17 @@ def _wait_for_new_screenshot(
 ) -> Path:
     deadline = clock() + timeout
     while clock() < deadline:
-        new = sorted(_screenshot_files(directory) - before, key=lambda item: item.stat().st_mtime)
+        new = sorted(
+            _screenshot_files(directory) - before,
+            key=_mtime,
+        )
         if new:
             candidate = new[-1]
-            first_size = candidate.stat().st_size
+            try:
+                first_size = candidate.stat().st_size
+            except OSError:
+                sleep(0.2)
+                continue
             sleep(0.2)
             try:
                 if candidate.stat().st_size == first_size:
@@ -111,7 +135,6 @@ def _wait_for_new_screenshot(
 
 
 def _validated_record(
-    source: Path,
     target: Path,
     runtime_dir: Path,
     *,
@@ -121,7 +144,7 @@ def _validated_record(
 
     try:
         loaded = load_image(
-            source,
+            target,
             _default_vision_settings(),
             source="minecraft",
             display_path=target.relative_to(runtime_dir).as_posix(),
@@ -168,6 +191,10 @@ def capture_minecraft_screenshots(
             f"screenshot count {count} exceeds runtime.max_screenshots "
             f"({settings.max_screenshots})"
         )
+    if timeout is not None and timeout < 0:
+        raise RuntimeFailure("screenshot timeout must be non-negative")
+    if interval is not None and interval < 0:
+        raise RuntimeFailure("screenshot interval must be non-negative")
     capability = detect_screenshot_capability(settings, env=env, which=which)
     if not capability.available:
         raise RuntimeFailure(capability.reason)
@@ -176,8 +203,12 @@ def capture_minecraft_screenshots(
     snapshot = (runtime_dir / run.project_snapshot).resolve()
     if not snapshot.is_relative_to(runtime_dir):
         raise RuntimeFailure("runtime project snapshot escapes the runtime directory")
-    screenshot_dir = snapshot / "run" / "screenshots"
-    output_dir = runtime_dir / "screenshots"
+    screenshot_dir = (snapshot / "run" / "screenshots").resolve()
+    output_dir = (runtime_dir / "screenshots").resolve()
+    if not screenshot_dir.is_relative_to(runtime_dir):
+        raise RuntimeFailure("screenshot directory escapes the runtime directory")
+    if not output_dir.is_relative_to(runtime_dir):
+        raise RuntimeFailure("screenshot output directory escapes the runtime directory")
     try:
         screenshot_dir.mkdir(parents=True, exist_ok=True)
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -228,9 +259,7 @@ def capture_minecraft_screenshots(
             shutil.copy2(source, target)
         except OSError as exc:
             raise RuntimeFailure(f"cannot retain screenshot {source}: {exc}") from exc
-        records.append(
-            _validated_record(source, target, runtime_dir, viewpoint="current")
-        )
+        records.append(_validated_record(target, runtime_dir, viewpoint="current"))
         before.add(source)
         if index + 1 < count:
             sleep(wait_interval)

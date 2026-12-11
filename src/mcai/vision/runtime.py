@@ -50,7 +50,10 @@ def _load_run_json(runtime_dir: Path) -> RuntimeRun:
         raise VisionError(f"runtime run file is invalid JSON: {path}") from exc
     if not isinstance(data, dict):
         raise VisionError(f"runtime run file is not an object: {path}")
-    return RuntimeRun.from_dict(data)
+    try:
+        return RuntimeRun.from_dict(data)
+    except (TypeError, ValueError) as exc:
+        raise VisionError(f"runtime run file is malformed: {path}: {exc}") from exc
 
 
 def runtime_screenshots_from_dir(runtime_dir: str | Path) -> tuple[RuntimeScreenshot, ...]:

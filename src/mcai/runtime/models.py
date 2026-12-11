@@ -196,6 +196,7 @@ class RuntimeRun:
     errors: tuple[str, ...] = ()
     backend: str = "container"
     pid: int | None = None
+    process_start_ticks: int | None = None
     mod_jars: tuple[str, ...] = ()
     screenshots: tuple[ScreenshotRecord, ...] = ()
     capture_status: str = "not_requested"
@@ -229,6 +230,7 @@ class RuntimeRun:
             "errors": list(self.errors),
             "backend": self.backend,
             "pid": self.pid,
+            "process_start_ticks": self.process_start_ticks,
             "mod_jars": list(self.mod_jars),
             "screenshots": [item.to_dict() for item in self.screenshots],
             "capture_status": self.capture_status,
@@ -266,6 +268,11 @@ class RuntimeRun:
             errors=tuple(str(item) for item in data.get("errors", [])),
             backend=str(data.get("backend", "container")),
             pid=int(data["pid"]) if data.get("pid") is not None else None,
+            process_start_ticks=(
+                int(data["process_start_ticks"])
+                if data.get("process_start_ticks") is not None
+                else None
+            ),
             mod_jars=tuple(str(item) for item in data.get("mod_jars", [])),
             screenshots=tuple(
                 ScreenshotRecord.from_dict(item)

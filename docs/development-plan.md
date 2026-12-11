@@ -61,7 +61,7 @@ The system is operated primarily from a mobile phone.
 | Foundation | Structured logging | Implemented | `src/mcai/logging/`, `tests/test_logging.py` |
 | Foundation | Safe command execution | Implemented | `src/mcai/execution/`, `tests/test_execution.py` |
 | Foundation | CLI and installation docs | Implemented | `src/mcai/cli.py`, `docs/installation.md` |
-| Foundation | Test suite (pytest) | Implemented | `396 passed` locally; `tests/` |
+| Foundation | Test suite (pytest) | Implemented | `405 passed` locally; `tests/` |
 | Foundation | GitHub Actions CI | Implemented | `.github/workflows/ci.yml` |
 | Research | Web docs, GitHub source, YouTube transcript, local-file connectors | Implemented | `src/mcai/knowledge/connectors/`, `tests/test_knowledge_connectors.py` |
 | Research | Version-aware SQLite FTS5 store with cited search | Implemented | `src/mcai/knowledge/store.py`, `tests/test_knowledge_store.py` |
@@ -522,13 +522,14 @@ Implemented foundation:
   require `runtime.allow_host_execution = true` and explicit `--approve`.
 - The host command is fixed by the tool: `./gradlew --offline --no-daemon runClient` or
   `runServer` inside the runtime snapshot. A client launch requires `runtime.display`.
-- The host process starts in a new session; the recorded PID is checked against
-  `/proc/<pid>/cmdline` (exact wrapper path plus task) before status or stop. Stop sends
-  process-group `SIGTERM`, then `SIGKILL` after the grace period.
-- `mcai runtime capture` requires a running host client, a non-empty X11 display, and
-  `xdotool`. It sends F2, waits for a new PNG/JPEG, validates it with the Phase 5
-  header-only loader, records SHA-256/dimensions/size, and retains a copy under the
-  runtime root.
+- The host process starts in a new session; the recorded PID and `/proc` start time are
+  checked before status or stop, so the check survives the wrapper's `exec` into a JVM
+  and rejects PID reuse. Stop sends process-group `SIGTERM`, then `SIGKILL` after the
+  grace period, and reaps completed children.
+- `mcai runtime capture` requires a running host client, a non-empty X11 display,
+  `runtime.capture_screenshots = true`, and `xdotool`. It sends F2, waits for a new
+  PNG/JPEG, validates it with the Phase 5 header-only loader, records
+  SHA-256/dimensions/size, and retains a copy under the runtime root.
 - `mcai runtime analyze` passes validated runtime screenshots to the Phase 5 vision
   service. `mcai runtime launch --capture` captures after a configurable delay.
 - Optional mod JARs can be copied into the snapshot's `run/mods/` before launch.

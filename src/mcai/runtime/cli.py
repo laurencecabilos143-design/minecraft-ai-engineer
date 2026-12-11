@@ -85,12 +85,14 @@ def register_runtime_subparser(subparsers: argparse._SubParsersAction) -> None:
     )
     launch.add_argument("--json", action="store_true")
 
-    status = sub.add_parser("status", help="query the container state")
+    status = sub.add_parser("status", help="query the runtime state")
     _add_project_argument(status)
     _add_run_argument(status)
     status.add_argument("--json", action="store_true")
 
-    stop = sub.add_parser("stop", help="gracefully stop the runtime container")
+    stop = sub.add_parser(
+        "stop", help="gracefully stop the runtime process or container"
+    )
     _add_project_argument(stop)
     _add_run_argument(stop)
     stop.add_argument("--timeout", type=float, default=None)

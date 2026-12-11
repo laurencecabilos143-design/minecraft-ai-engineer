@@ -66,7 +66,7 @@ def _validate_world_name(name: str) -> str:
 
 
 class RuntimeService:
-    """Manage container-only runtime runs and retained evidence."""
+    """Manage container or approved host runtime runs and retained evidence."""
 
     def __init__(
         self,
@@ -212,6 +212,10 @@ class RuntimeService:
             raise RuntimeFailure(
                 "screenshot capture currently requires a host-backend client run"
             )
+        if capture and not self.runtime.capture_screenshots:
+            raise RuntimeFailure(
+                "screenshot capture is disabled; set runtime.capture_screenshots = true"
+            )
         environment = self.inspect(run.backend)
         if environment.errors:
             raise RuntimeFailure("; ".join(environment.errors))
@@ -291,6 +295,7 @@ class RuntimeService:
             run,
             state="process_started",
             pid=process.pid,
+            process_start_ticks=process.start_ticks,
             engine="host",
             command=process.command,
             launched_at=_now(),
@@ -341,12 +346,33 @@ class RuntimeService:
         timeout: float | None = None,
         interval: float | None = None,
     ) -> RuntimeRun:
+        if timeout is not None and timeout < 0:
+            raise RuntimeFailure("screenshot timeout must be non-negative")
+        if interval is not None and interval < 0:
+            raise RuntimeFailure("screenshot interval must be non-negative")
         run = self.load_run(run_id)
         if run.backend != "host":
             raise RuntimeFailure("screenshot capture requires a host-backend run")
         if run.side != "client":
             raise RuntimeFailure("screenshot capture requires a client run")
+        if not self.runtime.capture_screenshots:
+            raise RuntimeFailure(
+                "screenshot capture is disabled; set runtime.capture_screenshots = true"
+            )
         if not host_process_running(run.pid, run):
+            if run.pid:
+                current = self.load_run(run.run_id)
+                self._save_run(
+                    replace(
+                        current,
+                        capture_status="failed",
+                        capture_notes=(
+                            *current.capture_notes,
+                            "host Minecraft process is not running",
+                        ),
+                        updated_at=_now(),
+                    )
+                )
             raise RuntimeFailure("host Minecraft process is not running")
         try:
             records = capture_minecraft_screenshots(
@@ -721,9 +747,28 @@ class RuntimeService:
             raise RuntimeFailure(f"cannot read runtime run {run_id}: {exc}") from exc
         if not isinstance(data, dict):
             raise RuntimeFailure(f"runtime run is not a JSON object: {run_id}")
-        run = RuntimeRun.from_dict(data)
+        try:
+            run = RuntimeRun.from_dict(data)
+        except (TypeError, ValueError) as exc:
+            raise RuntimeFailure(f"runtime run is malformed: {run_id}: {exc}") from exc
         if run.run_id != run_id:
             raise RuntimeFailure(f"runtime run id mismatch: {run_id}")
+        if run.backend not in {"container", "host"}:
+            raise RuntimeFailure(f"runtime run has an invalid backend: {run.backend}")
+        if run.side not in {"client", "server"}:
+            raise RuntimeFailure(f"runtime run has an invalid side: {run.side}")
+        _validate_world_name(run.world_name)
+        expected = (self.runs_root / run_id).resolve()
+        runtime_dir = Path(run.runtime_dir).expanduser().resolve()
+        if runtime_dir != expected:
+            raise RuntimeFailure(
+                f"runtime directory does not match run id: {run.runtime_dir}"
+            )
+        snapshot = (runtime_dir / run.project_snapshot).resolve()
+        if not snapshot.is_relative_to(runtime_dir):
+            raise RuntimeFailure(
+                "runtime project snapshot escapes the runtime directory"
+            )
         return run
 
     def _latest_run_id(self) -> str:
@@ -776,8 +821,14 @@ class RuntimeService:
     ) -> tuple[str, ...]:
         if not mod_jars:
             return ()
-        mods_dir = snapshot / "run" / "mods"
-        mods_dir.mkdir(parents=True, exist_ok=True)
+        snapshot = snapshot.resolve()
+        mods_dir = (snapshot / "run" / "mods").resolve()
+        if not mods_dir.is_relative_to(snapshot):
+            raise RuntimeFailure("runtime mods directory escapes the project snapshot")
+        try:
+            mods_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise RuntimeFailure(f"cannot create runtime mods directory: {exc}") from exc
         copied: list[str] = []
         for index, item in enumerate(mod_jars, start=1):
             raw = Path(item).expanduser()
@@ -789,7 +840,10 @@ class RuntimeService:
                 raise RuntimeFailure(f"mod JAR is not a file: {raw}")
             if resolved.suffix.lower() != ".jar":
                 raise RuntimeFailure(f"mod JAR must end with .jar: {raw}")
-            size = resolved.stat().st_size
+            try:
+                size = resolved.stat().st_size
+            except OSError as exc:
+                raise RuntimeFailure(f"cannot inspect mod JAR {raw}: {exc}") from exc
             if size <= 0:
                 raise RuntimeFailure(f"mod JAR is empty: {raw}")
             if size > _MOD_JAR_MAX_BYTES:

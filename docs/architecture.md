@@ -312,7 +312,7 @@ accepted. The host backend uses a fixed `./gradlew --offline --no-daemon runClie
 explicit approval.
 
 `mcai runtime status` inspects the container through the allowlisted engine, or checks
-the recorded host PID against `/proc`. `mcai runtime stop` sends a graceful
+the recorded host PID and `/proc` start time. `mcai runtime stop` sends a graceful
 `docker stop --time <grace>` request, or a process-group `SIGTERM` followed by `SIGKILL`
 after the grace period for a host run.
 `mcai runtime report` never claims Minecraft started merely because a container started:
@@ -403,21 +403,24 @@ Host preparation is refused unless `runtime.backend = "host"`,
 command is constructed by the tool, not by a model:
 `./gradlew --offline --no-daemon runClient` or `runServer`. A client launch additionally
 requires a non-empty `runtime.display`; screenshot capture requires an X11 display and
-`xdotool` on `PATH`. Host execution runs a real Gradle wrapper and Minecraft process with
-the operator's permissions, so it is only for a trusted, locally reviewed project.
+`xdotool` on `PATH`; F2 capture also requires `runtime.capture_screenshots = true`. Host
+execution runs a real Gradle wrapper and Minecraft process with the operator's
+permissions, so it is only for a trusted, locally reviewed project.
 
-The process identity check records the PID and verifies that `/proc/<pid>/cmdline` still
-contains the exact snapshot wrapper path and the expected `runClient`/`runServer` task
-before status or stop signals it. The process is started in a new session so stop can
-signal its process group. It is not a sandbox and does not add network, filesystem, or
-resource isolation.
+The process identity check records the PID and its `/proc/<pid>/stat` start time, then
+requires both to match before status or stop signals the process. The start time survives
+the Gradle wrapper's `exec` into a JVM and rejects a reused PID. Older run records without
+a start time fall back to the snapshot wrapper path, working directory, and expected
+`runClient`/`runServer` task. The process is started in a new session so stop can signal
+its process group, and completed children are reaped. It is not a sandbox and does not
+add network, filesystem, or resource isolation.
 
 `mcai runtime capture` sends F2, waits for a new PNG/JPEG in the Minecraft screenshot
 directory, validates the image with the Phase 5 header-only loader, and copies it into
 the runtime evidence directory. `mcai runtime analyze` passes those validated files to
 the configured vision provider. `mcai runtime launch --capture` performs capture after a
-configurable delay and records `capture_status` as `captured`, `unavailable`, or
-`failed`.
+configurable delay and records `capture_status` as `not_requested`, `pending`,
+`captured`, or `failed`.
 
 Phase 6 is tested with controlled fake Gradle wrappers and fake `xdotool` scripts that
 write real PNG bytes. It has not launched a real modded Minecraft client in this

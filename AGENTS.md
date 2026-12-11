@@ -55,11 +55,12 @@ memory/CPU/PID limits, a wall-clock `timeout`, dropped capabilities,
 `no-new-privileges`, and a runtime-only writable volume. The opt-in `host` backend is
 refused unless `runtime.allow_host_execution = true` and the caller passes `--approve`;
 it runs a fixed `./gradlew --offline --no-daemon runClient|runServer`, starts a new
-process session, verifies the recorded PID against `/proc` before status/stop, and stops
-the process group. Host execution is not a sandbox and is only for a trusted local
-project. `mcai runtime capture` sends F2 through `xdotool` on the configured X11 display,
-validates new PNG/JPEG files, records SHA-256/dimensions, and retains them under the
-runtime root. `mcai runtime analyze` passes those files to Phase 5.
+process session, verifies the recorded PID and `/proc` start time before status/stop,
+and stops the process group. Host execution is not a sandbox and is only for a trusted
+local project. `mcai runtime capture` requires `runtime.capture_screenshots = true`,
+then sends F2 through `xdotool` on the configured X11 display, validates new PNG/JPEG
+files, records SHA-256/dimensions, and retains them under the runtime root.
+`mcai runtime analyze` passes those files to Phase 5.
 `mcai runtime report` collects bounded logs, crash reports, loaded-mod evidence, world
 state, screenshots, capture status, and the vision report path.
 
@@ -153,13 +154,13 @@ network isolation, read-only root, resource/PID limits, a wall-clock timeout, dr
 capabilities, and only the runtime directory mounted writable. Phase 6 adds an explicit
 host backend for a trusted local client: it is disabled by default, requires both
 `runtime.allow_host_execution = true` and `--approve`, uses a tool-constructed Gradle
-command, verifies the recorded PID against `/proc`, and signals the process group. Host
-execution is **not** a sandbox, has no network/filesystem/resource isolation, and must
-never be used for an untrusted project. No runtime image is bundled and no real container
-or host Minecraft launch has been verified here, so do not claim production-safe
-isolation or actual gameplay. Egress control beyond `--network none` and image
-supply-chain hardening remain planned. Do not run arbitrary third-party Gradle build
-scripts from an untrusted source.
+command, verifies the recorded PID and `/proc` start time, and signals the process
+group. Host execution is **not** a sandbox, has no network/filesystem/resource
+isolation, and must never be used for an untrusted project. No runtime image is
+bundled and no real container or host Minecraft launch has been verified here, so do
+not claim production-safe isolation or actual gameplay. Egress control beyond
+`--network none` and image supply-chain hardening remain planned. Do not run arbitrary
+third-party Gradle build scripts from an untrusted source.
 
 - Network egress is allowlisted (Maven Central, NeoForged/Mojang artifact hosts,
   GitHub, documentation sites). No open internet from build/runtime containers.
@@ -273,7 +274,7 @@ Append dated decisions here so future agents understand *why* things are the way
 | 2026-12-11 | Visual reports separate observations from guesses and label similarity as an estimate with `measured=false` | A vision model is not an objective pixel metric; the system must not claim pixel-perfect or objective similarity without a real measurement. |
 | 2026-12-11 | A vision report is written only after a provider returns parseable output | Prevents inspect-only or failed runs from being reported as analyzed screenshots. |
 | 2026-12-11 | Phase 6 adds a host backend only as an explicit, disabled-by-default escape hatch | Real client execution is needed for visual terrain checks, but host execution is not a sandbox; a config flag plus `--approve` keeps it intentional and auditable. |
-| 2026-12-11 | Host launch uses a tool-constructed Gradle command and `/proc` PID identity checks | Prevents model-generated commands and PID-reuse mistakes from signaling an unrelated process. |
+| 2026-12-11 | Host launch uses a tool-constructed Gradle command and `/proc` PID plus start-time identity checks | Prevents model-generated commands and PID-reuse mistakes from signaling an unrelated process; start time survives the Gradle wrapper's `exec` into a JVM. |
 | 2026-12-11 | Screenshot capture uses Minecraft's F2 key plus `xdotool`, then validates the file header | Reuses the game's own screenshot path and the Phase 5 image validator instead of adding a screen-grab dependency. |
 | 2026-12-11 | Capture records provenance but does not claim terrain evidence | A new valid image proves a file appeared, not that the mod changed world generation. |
 
